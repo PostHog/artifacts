@@ -134,16 +134,23 @@ export async function getOwnedArtifact(env: AppEnv, id: string, user: User): Pro
 export async function listArtifacts(
     env: AppEnv,
     user: User,
-    { limit = 50, before, folder }: { limit?: number; before?: number; folder?: string | null } = {}
+    { limit = 50, before, folder, search }: { limit?: number; before?: number; folder?: string | null; search?: string } = {}
 ): Promise<Artifact[]> {
     const filter = folder === undefined ? '' : folder === null ? 'AND folder IS NULL' : 'AND folder = ?'
+    // Every word must appear in the title, description or folder. LIKE is case-insensitive for ASCII.
+    const words = (search ?? '').split(/\s+/).filter(Boolean).slice(0, MAX_SEARCH_WORDS)
+    const patterns = words.map((word) => `%${word.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`)
+    const match = patterns
+        .map(() => `AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\')`)
+        .join(' ')
     const { results } = await env.DB.prepare(
-        `SELECT * FROM artifacts WHERE owner_email = ? AND updated_at < ? ${filter} ORDER BY updated_at DESC LIMIT ?`
+        `SELECT * FROM artifacts WHERE owner_email = ? AND updated_at < ? ${filter} ${match} ORDER BY updated_at DESC LIMIT ?`
     )
         .bind(
             user.email.toLowerCase(),
             before ?? Number.MAX_SAFE_INTEGER,
             ...(typeof folder === 'string' ? [folder] : []),
+            ...patterns.flatMap((p) => [p, p, p]),
             Math.min(Math.max(limit, 1), 200)
         )
         .all<Artifact>()
@@ -151,6 +158,8 @@ export async function listArtifacts(
 }
 
 export const MAX_FOLDER_LENGTH = 100
+export const MAX_SEARCH_LENGTH = 200
+const MAX_SEARCH_WORDS = 8
 
 export interface FolderSummary {
     name: string

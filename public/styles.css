@@ -367,6 +367,10 @@ table.list a.folder-link:hover { color: var(--link); }
 table.list td.move-cell, table.list th.move-cell { width: 1%; padding: 4px 8px; text-align: right; }
 table.list td.move-cell .panel { text-align: left; }
 
+.search { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; }
+.search input.text { flex: 1; min-width: 0; }
+.search-summary { margin: -8px 0 12px; }
+
 .toast {
     position: fixed;
     bottom: 20px;
