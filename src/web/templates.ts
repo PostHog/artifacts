@@ -4,7 +4,8 @@ import type { HtmlEscapedString } from 'hono/utils/html'
 import type { User } from '../env'
 import type { PublicQuiz, QuestionStats, QuizQuestion } from '../lib/quiz'
 import type { QuizAttempt } from '../quiz-store'
-import { type Artifact, type Comment, type Commenter, type FolderIndex, type FolderSummary, MAX_FOLDER_LENGTH, MAX_SEARCH_LENGTH, type Version } from '../store'
+import { type Artifact, type Comment, type Commenter, type FolderIndex, type FolderSummary, MAX_FOLDER_LENGTH, type Version } from '../store'
+import { MAX_SEARCH_LENGTH } from '../lib/search'
 import { ROUNDHOG_STYLESHEET, SANDBOX } from './content'
 
 type Html = HtmlEscapedString | Promise<HtmlEscapedString>
@@ -600,7 +601,7 @@ export function homePage({
     ${current ? folderActions(current) : ''}
   </div>`
     const empty = search
-        ? html`No artifacts${view.kind === 'all' ? '' : ' here'} match “${search}”. <a href="${viewHref(view)}">Clear the search</a>`
+        ? html`No artifacts${view.kind === 'all' ? '' : ' here'} match this search. <a href="${viewHref(view)}">Clear the search</a>`
         : view.kind === 'all'
             ? html`Nothing here yet. In Claude Code, try <code>/share-artifact</code>.`
             : view.kind === 'unfiled'
@@ -622,7 +623,7 @@ export function homePage({
       : ''}
   ${folders.total ? searchForm(view, search) : ''}
   ${search && artifacts.length
-      ? html`<p class="small muted search-summary">${artifacts.length >= 100 ? 'Showing the 100 most recently updated matches' : artifacts.length === 1 ? '1 match' : `${artifacts.length} matches`} for “${search}”</p>`
+      ? html`<p class="small muted search-summary">${artifacts.length >= 100 ? 'Showing the 100 most recently updated matches' : artifacts.length === 1 ? '1 match' : `${artifacts.length} matches`}</p>`
       : ''}
   <datalist id="folder-names">${folders.folders.map((f) => html`<option value="${f.name}"></option>`)}</datalist>
   <div class="card flush">

@@ -1,0 +1,21 @@
+// Searching your own artifacts from the home page.
+
+export const MAX_SEARCH_LENGTH = 200
+const MAX_SEARCH_WORDS = 8
+
+/** Control, zero-width and bidi-format characters: they can hide or reorder text shown back to people. */
+export const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g
+
+/** A search query as typed or as given in a link: one plain line, with nothing that can reorder the page around it. */
+export function cleanSearch(raw: string): string {
+    return raw.replace(INVISIBLE, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_SEARCH_LENGTH)
+}
+
+/** One `LIKE ? ESCAPE '\'` pattern per word, with `%`, `_` and `\` matched literally. Every word must match. */
+export function searchPatterns(search: string): string[] {
+    return cleanSearch(search)
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, MAX_SEARCH_WORDS)
+        .map((word) => `%${word.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`)
+}

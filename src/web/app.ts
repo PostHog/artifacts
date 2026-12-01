@@ -8,9 +8,10 @@ import { isAllowedRedirectUri, isSelfHostedClientId, pageCsp } from '../lib/poli
 import { type Guest, clearGuestCookie, getGuest, getGuestIdentity, guestCookie, normalizeEmail } from '../lib/guest'
 import { LoginError, beginPostHogLogin, clientMetadata, finishPostHogLogin, loginErrorMessage } from '../lib/posthog-oauth'
 import { clearSessionCookie, getUser, isAllowedEmail, isLocal, isRevoked, safeNext, serializeCookie, sessionCookie } from '../lib/session'
-import { type Commenter, MAX_SEARCH_LENGTH, StoreError, addComment, cleanAnchor, cleanFolder, deleteComment, getArtifact, getContent, getVersion, isInvited, isOwner, listArtifacts, listComments, listFolders, listInvites, listVersions, removeFolder, renameFolder, setCommentsEnabled, setFolder, setVisibility, shareUrl } from '../store'
+import { type Commenter, StoreError, addComment, cleanAnchor, cleanFolder, deleteComment, getArtifact, getContent, getVersion, isInvited, isOwner, listArtifacts, listComments, listFolders, listInvites, listVersions, removeFolder, renameFolder, setCommentsEnabled, setFolder, setVisibility, shareUrl } from '../store'
 import { type AgentTarget, type FrameAccess, agentContentUrl, contentOrigin, frameUrl, serveAgentContent, serveContent } from './content'
 import { claudeCodeLink, codexLink, handoverPrompt } from './handover'
+import { cleanSearch } from '../lib/search'
 import { QuizError, parseAnswers, parseQuiz, publicQuiz, questionStats, scoreQuiz } from '../lib/quiz'
 import { type Taker, attemptVersions, getAttempt, listAttempts, listTakerAttempts, parseStoredAnswers, recordAttempt } from '../quiz-store'
 import type { CommentsView, FolderView, QuizReveal, QuizView } from './templates'
@@ -76,7 +77,7 @@ app.get('/', async (c) => {
     const user = c.get('user')
     if (!user) return c.html(homePage({ user, artifacts: [], publicUrl: c.env.PUBLIC_URL }))
     const view = folderView(c)
-    const search = (c.req.query('q') ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_SEARCH_LENGTH)
+    const search = cleanSearch(c.req.query('q') ?? '')
     const [artifacts, folders] = await Promise.all([
         listArtifacts(c.env, user, { limit: 100, search, folder: view.kind === 'all' ? undefined : view.kind === 'unfiled' ? null : view.name }),
         listFolders(c.env, user),
