@@ -15,6 +15,7 @@ function allowedRedirectHosts(env: AppEnv): string[] {
 }
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+const POSTHOG_MCP_OAUTH_CALLBACK = 'https://us.posthog.com/api/mcp_store/oauth_redirect/'
 
 export function isAllowedRedirectUri(env: AppEnv, uri: string): boolean {
     let url: URL
@@ -25,7 +26,7 @@ export function isAllowedRedirectUri(env: AppEnv, uri: string): boolean {
     }
     if (url.username || url.password || url.hash) return false
     if (LOOPBACK.has(url.hostname)) return url.protocol === 'http:' || url.protocol === 'https:'
-    return url.protocol === 'https:' && allowedRedirectHosts(env).includes(url.hostname)
+    return uri === POSTHOG_MCP_OAUTH_CALLBACK || (url.protocol === 'https:' && allowedRedirectHosts(env).includes(url.hostname))
 }
 
 /**
@@ -43,9 +44,16 @@ export function isSelfHostedClientId(env: AppEnv, clientId: string): boolean {
 
 /** CSP for our own pages (not artifact content, which carries its own sandbox CSP). */
 export function pageCsp(env: AppEnv, contentOrigin: string): string {
-    // form-action also governs the redirect after the consent form posts, so it must include where
-    // MCP clients receive their authorization code.
-    const formTargets = ["'self'", 'http://localhost:*', 'http://127.0.0.1:*', 'http://[::1]:*', ...allowedRedirectHosts(env).map((h) => `https://${h}`)]
+    // Browsers that check form-action after a redirect ignore the source path (CSP Level 3).
+    // Only the server-side redirect policy enforces the exact PostHog callback.
+    const formTargets = [
+        "'self'",
+        'http://localhost:*',
+        'http://127.0.0.1:*',
+        'http://[::1]:*',
+        POSTHOG_MCP_OAUTH_CALLBACK,
+        ...allowedRedirectHosts(env).map((h) => `https://${h}`),
+    ]
     return [
         "default-src 'none'",
         "script-src 'self'",
