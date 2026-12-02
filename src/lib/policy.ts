@@ -44,8 +44,8 @@ export function isSelfHostedClientId(env: AppEnv, clientId: string): boolean {
 
 /** CSP for our own pages (not artifact content, which carries its own sandbox CSP). */
 export function pageCsp(env: AppEnv, contentOrigin: string): string {
-    // form-action also governs the redirect after the consent form posts, so it must include where
-    // MCP clients receive their authorization code.
+    // Browsers that check form-action after a redirect ignore the source path (CSP Level 3).
+    // Only the server-side redirect policy enforces the exact PostHog callback.
     const formTargets = [
         "'self'",
         'http://localhost:*',

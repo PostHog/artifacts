@@ -21,7 +21,7 @@ test('keeps other PostHog destinations out of the callback policy', () => {
     }
 })
 
-test('permits the callback in the consent form policy without allowing the whole host', () => {
+test('includes the PostHog callback source in the consent form CSP', () => {
     const formAction = pageCsp(env, 'https://artifacts.posthog.com')
         .split('; ')
         .find((directive) => directive.startsWith('form-action '))
