@@ -26,6 +26,14 @@ test('permits the callback in the consent form policy without allowing the whole
         .split('; ')
         .find((directive) => directive.startsWith('form-action '))
         ?.split(' ')
-    assert.ok(formAction?.includes(callback))
-    assert.ok(!formAction.includes('https://us.posthog.com'))
+        .slice(1)
+    assert.deepEqual(formAction?.sort(), [
+        "'self'",
+        'http://localhost:*',
+        'http://127.0.0.1:*',
+        'http://[::1]:*',
+        'https://claude.ai',
+        'https://claude.com',
+        callback,
+    ].sort())
 })
