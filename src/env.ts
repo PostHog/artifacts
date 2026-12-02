@@ -20,10 +20,13 @@ export interface AppEnv {
     /** Usage analytics (src/lib/analytics.ts). Empty token = off. */
     POSTHOG_PROJECT_TOKEN?: string
     POSTHOG_HOST?: string
+    /** Signs comment notifications for the Slack destination (src/lib/notify.ts). Unset = no notifications are sent. */
+    COMMENT_NOTIFY_SECRET?: string
     PUBLISH_LIMITER: RateLimit
     COMMENT_LIMITER: RateLimit
     QUIZ_LIMITER: RateLimit
     REGISTER_LIMITER: RateLimit
+    SETTINGS_LIMITER: RateLimit
 }
 
 /** Identity of a signed-in PostHog staff member, shared by web sessions and MCP tokens. */

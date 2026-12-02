@@ -4,6 +4,7 @@ import type { AppEnv, User } from '../env'
 import { type ViewerActor, type ViewerType, actorIdentity, anonymousId, guestAnalyticsId, track } from '../lib/analytics'
 import type { Artifact, Comment } from '../store'
 import { deriveSecret, sign } from '../lib/crypto'
+import { notificationText, signNotification } from '../lib/notify'
 import { isAllowedRedirectUri, isSelfHostedClientId, pageCsp } from '../lib/policy'
 import { type Guest, clearGuestCookie, getGuest, getGuestIdentity, guestCookie, normalizeEmail } from '../lib/guest'
 import { LoginError, beginPostHogLogin, clientMetadata, finishPostHogLogin, loginErrorMessage } from '../lib/posthog-oauth'
@@ -331,6 +332,17 @@ async function trackComment(c: Context<Env>, artifact: Artifact, who: { me: Comm
     const actor: ViewerActor = isStaff
         ? { kind: 'staff', user: (who.me.kind === 'staff' ? c.get('user') : null) ?? { email: who.me.email, name: who.me.name, distinctId: guestIdentity?.distinctId } }
         : { kind: 'guest', id: await guestAnalyticsId(c.env, who.me.email) }
+    const commenterName = isStaff ? who.me.name : null
+    // The destination only messages the owner when the event carries a payload this Worker signed. The event itself
+    // can be forged by anyone with the public project token, so unsigned properties like notify_owner never trigger a message.
+    const secret = c.env.COMMENT_NOTIFY_SECRET
+    const notify =
+        secret && artifact.comment_notifications && !who.owner
+            ? await signNotification(secret, {
+                  to: artifact.owner_email,
+                  text: notificationText({ publicUrl: c.env.PUBLIC_URL, artifactId: artifact.id, title: artifact.title, commenterName, isPassage }),
+              })
+            : null
     track(
         c.env,
         c.executionCtx,
@@ -342,13 +354,14 @@ async function trackComment(c: Context<Env>, artifact: Artifact, who: { me: Comm
             author_name: artifact.owner_name ?? artifact.owner_email,
             artifact_title: artifact.title,
             // A guest's display name is made from their email, so only staff are named.
-            commenter_name: isStaff ? who.me.name : null,
+            commenter_name: commenterName,
             is_owner: who.owner,
-            // The owner's switch in the comments panel. The destination only sends when this is true.
+            // The owner's switch in the comments panel, for analytics. Sending is decided by notify_payload/notify_sig.
             notify_owner: !!artifact.comment_notifications,
             is_passage: isPassage,
             version: artifact.latest_version,
             visibility: artifact.visibility,
+            ...notify,
         },
         c.req.raw
     )
@@ -795,6 +808,7 @@ app.post('/a/:id/comments/settings', async (c) => {
     const user = c.get('user')
     if (!user) return c.text('Sign in required', 401)
     if (!sameOrigin(c)) return c.text('Forbidden', 403)
+    if (!(await c.env.SETTINGS_LIMITER.limit({ key: user.email })).success) return c.text('Too many changes. Wait a minute and try again.', 429)
     try {
         await setCommentsEnabled(c.env, user, c.req.param('id'), String((await c.req.formData()).get('enabled')) === '1')
     } catch (error) {
@@ -808,6 +822,7 @@ app.post('/a/:id/comments/notifications', async (c) => {
     const user = c.get('user')
     if (!user) return c.text('Sign in required', 401)
     if (!sameOrigin(c)) return c.text('Forbidden', 403)
+    if (!(await c.env.SETTINGS_LIMITER.limit({ key: user.email })).success) return c.text('Too many changes. Wait a minute and try again.', 429)
     try {
         await setCommentNotifications(c.env, user, c.req.param('id'), String((await c.req.formData()).get('enabled')) === '1')
     } catch (error) {
