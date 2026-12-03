@@ -1,7 +1,7 @@
 // Unit tests for the home page search. Run with `pnpm test`.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MAX_SEARCH_LENGTH, cleanSearch, searchPatterns } from '../src/lib/search.ts'
+import { MAX_SEARCH_LENGTH, MAX_SEARCH_WORD_LENGTH, cleanSearch, searchPatterns } from '../src/lib/search.ts'
 
 test('a query becomes one plain line', () => {
     assert.equal(cleanSearch('  q3\n  revenue\treport  '), 'q3 revenue report')
@@ -26,4 +26,8 @@ test('every word is its own literal LIKE pattern', () => {
 
 test('only the first 8 words are searched', () => {
     assert.equal(searchPatterns('a b c d e f g h i j').length, 8)
+})
+
+test('long words are cut short, so one search stays cheap', () => {
+    assert.deepEqual(searchPatterns('a'.repeat(199) + 'b'), [`%${'a'.repeat(MAX_SEARCH_WORD_LENGTH)}%`])
 })

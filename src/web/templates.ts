@@ -491,7 +491,8 @@ function viewHref(view: FolderView, search = ''): string {
 }
 
 function searchForm(view: FolderView, search: string) {
-    const scope = view.kind === 'all' ? 'all artifacts' : view.kind === 'unfiled' ? 'Unfiled' : view.name
+    // Fixed text: a folder name here would come from the URL, so a link could make the box ask for anything.
+    const scope = view.kind === 'all' ? 'all artifacts' : view.kind === 'unfiled' ? 'Unfiled' : 'this folder'
     return html`<form class="search" role="search" method="get" action="/">
     ${view.kind === 'unfiled' ? html`<input type="hidden" name="unfiled" value="1">` : ''}
     ${view.kind === 'folder' ? html`<input type="hidden" name="folder" value="${view.name}">` : ''}
@@ -597,7 +598,7 @@ export function homePage({
         view.kind === 'all'
             ? html`<h1>Your artifacts</h1>`
             : html`<div class="page-head">
-    <h1><a class="crumb" href="/">Your artifacts</a> <span class="crumb-sep">/</span> ${view.kind === 'unfiled' ? 'Unfiled' : (current?.name ?? view.name)}</h1>
+    <h1><a class="crumb" href="/">Your artifacts</a> <span class="crumb-sep">/</span> ${view.kind === 'unfiled' ? 'Unfiled' : (current?.name ?? 'Folder not found')}</h1>
     ${current ? folderActions(current) : ''}
   </div>`
     const empty = search
@@ -606,7 +607,9 @@ export function homePage({
             ? html`Nothing here yet. In Claude Code, try <code>/share-artifact</code>.`
             : view.kind === 'unfiled'
               ? 'Every artifact is in a folder.'
-              : 'No artifacts are in this folder.'
+              : current
+                ? 'No artifacts are in this folder.'
+                : 'You have no folder by that name.'
 
     return layout({
         title: `${current?.name ?? 'Your artifacts'} · PostHog Artifacts`,

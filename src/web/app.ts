@@ -78,6 +78,9 @@ app.get('/', async (c) => {
     if (!user) return c.html(homePage({ user, artifacts: [], publicUrl: c.env.PUBLIC_URL }))
     const view = folderView(c)
     const search = cleanSearch(c.req.query('q') ?? '')
+    if (search && !(await c.env.SEARCH_LIMITER.limit({ key: user.email.toLowerCase() })).success) {
+        return c.html(messagePage({ user, title: 'Too many searches', message: 'Wait a minute and try again.', status: 429 }), 429)
+    }
     const [artifacts, folders] = await Promise.all([
         listArtifacts(c.env, user, { limit: 100, search, folder: view.kind === 'all' ? undefined : view.kind === 'unfiled' ? null : view.name }),
         listFolders(c.env, user),
