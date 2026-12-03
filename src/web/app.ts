@@ -11,6 +11,7 @@ import { clearSessionCookie, getUser, isAllowedEmail, isLocal, isRevoked, safeNe
 import { type Commenter, StoreError, addComment, cleanAnchor, cleanFolder, deleteComment, getArtifact, getContent, getVersion, isInvited, isOwner, listArtifacts, listComments, listFolders, listInvites, listVersions, removeFolder, renameFolder, setCommentNotifications, setCommentsEnabled, setFolder, setVisibility, shareUrl } from '../store'
 import { type AgentTarget, type FrameAccess, agentContentUrl, contentOrigin, frameUrl, serveAgentContent, serveContent } from './content'
 import { claudeCodeLink, codexLink, handoverPrompt } from './handover'
+import { cleanSearch } from '../lib/search'
 import { QuizError, parseAnswers, parseQuiz, publicQuiz, questionStats, scoreQuiz } from '../lib/quiz'
 import { type Taker, attemptVersions, getAttempt, listAttempts, listTakerAttempts, parseStoredAnswers, recordAttempt } from '../quiz-store'
 import type { CommentsView, FolderView, QuizReveal, QuizView } from './templates'
@@ -76,11 +77,15 @@ app.get('/', async (c) => {
     const user = c.get('user')
     if (!user) return c.html(homePage({ user, artifacts: [], publicUrl: c.env.PUBLIC_URL }))
     const view = folderView(c)
+    const search = cleanSearch(c.req.query('q') ?? '')
+    if (search && !(await c.env.SEARCH_LIMITER.limit({ key: user.email.toLowerCase() })).success) {
+        return c.html(messagePage({ user, title: 'Too many searches', message: 'Wait a minute and try again.', status: 429 }), 429)
+    }
     const [artifacts, folders] = await Promise.all([
-        listArtifacts(c.env, user, { limit: 100, folder: view.kind === 'all' ? undefined : view.kind === 'unfiled' ? null : view.name }),
+        listArtifacts(c.env, user, { limit: 100, search, folder: view.kind === 'all' ? undefined : view.kind === 'unfiled' ? null : view.name }),
         listFolders(c.env, user),
     ])
-    return c.html(homePage({ user, artifacts, folders, view, publicUrl: c.env.PUBLIC_URL }))
+    return c.html(homePage({ user, artifacts, folders, view, search, publicUrl: c.env.PUBLIC_URL }))
 })
 
 const folderFailure = (c: Context<Env>, error: unknown) => {

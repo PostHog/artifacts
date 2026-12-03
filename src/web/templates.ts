@@ -5,6 +5,7 @@ import type { User } from '../env'
 import type { PublicQuiz, QuestionStats, QuizQuestion } from '../lib/quiz'
 import type { QuizAttempt } from '../quiz-store'
 import { type Artifact, type Comment, type Commenter, type FolderIndex, type FolderSummary, MAX_FOLDER_LENGTH, type Version } from '../store'
+import { MAX_SEARCH_LENGTH } from '../lib/search'
 import { ROUNDHOG_STYLESHEET, SANDBOX } from './content'
 
 type Html = HtmlEscapedString | Promise<HtmlEscapedString>
@@ -491,10 +492,25 @@ export type FolderView = { kind: 'all' } | { kind: 'unfiled' } | { kind: 'folder
 
 const foldAscii = (value: string) => value.replace(/[A-Z]/g, (ch) => ch.toLowerCase())
 
-function viewHref(view: FolderView): string {
-    if (view.kind === 'unfiled') return '/?unfiled=1'
-    if (view.kind === 'folder') return `/?folder=${encodeURIComponent(view.name)}`
-    return '/'
+function viewHref(view: FolderView, search = ''): string {
+    const params = new URLSearchParams()
+    if (view.kind === 'unfiled') params.set('unfiled', '1')
+    if (view.kind === 'folder') params.set('folder', view.name)
+    if (search) params.set('q', search)
+    const query = params.toString()
+    return query ? `/?${query}` : '/'
+}
+
+function searchForm(view: FolderView, search: string) {
+    // Fixed text: a folder name here would come from the URL, so a link could make the box ask for anything.
+    const scope = view.kind === 'all' ? 'all artifacts' : view.kind === 'unfiled' ? 'Unfiled' : 'this folder'
+    return html`<form class="search" role="search" method="get" action="/">
+    ${view.kind === 'unfiled' ? html`<input type="hidden" name="unfiled" value="1">` : ''}
+    ${view.kind === 'folder' ? html`<input type="hidden" name="folder" value="${view.name}">` : ''}
+    <input class="text" type="search" name="q" value="${search}" maxlength="${MAX_SEARCH_LENGTH}" placeholder="Search ${scope}" aria-label="Search ${scope}" autocomplete="off" data-search>
+    <button class="btn secondary" type="submit"><span>Search</span></button>
+    ${search ? html`<a class="ghost" href="${viewHref(view)}">Clear</a>` : ''}
+  </form>`
 }
 
 function folderChip(href: string, label: string, count: number, current: boolean) {
@@ -553,12 +569,14 @@ export function homePage({
     publicUrl,
     folders = { folders: [], total: 0, unfiled: 0 },
     view = { kind: 'all' },
+    search = '',
 }: {
     user: User | null
     artifacts: Artifact[]
     publicUrl: string
     folders?: FolderIndex
     view?: FolderView
+    search?: string
 }) {
     const setup = html`<div class="card">
   <strong>Connect Claude Code</strong>
@@ -586,20 +604,23 @@ export function homePage({
     const current = view.kind === 'folder' ? folders.folders.find((f) => foldAscii(f.name) === foldAscii(view.name)) : undefined
     const hasFolders = folders.folders.length > 0
     const showFolderColumn = hasFolders && view.kind === 'all'
-    const next = viewHref(view)
+    const next = viewHref(view, search)
     const heading =
         view.kind === 'all'
             ? html`<h1>Your artifacts</h1>`
             : html`<div class="page-head">
-    <h1><a class="crumb" href="/">Your artifacts</a> <span class="crumb-sep">/</span> ${view.kind === 'unfiled' ? 'Unfiled' : (current?.name ?? view.name)}</h1>
+    <h1><a class="crumb" href="/">Your artifacts</a> <span class="crumb-sep">/</span> ${view.kind === 'unfiled' ? 'Unfiled' : (current?.name ?? 'Folder not found')}</h1>
     ${current ? folderActions(current) : ''}
   </div>`
-    const empty =
-        view.kind === 'all'
+    const empty = search
+        ? html`No artifacts${view.kind === 'all' ? '' : ' here'} match this search. <a href="${viewHref(view)}">Clear the search</a>`
+        : view.kind === 'all'
             ? html`Nothing here yet. In Claude Code, try <code>/share-artifact</code>.`
             : view.kind === 'unfiled'
               ? 'Every artifact is in a folder.'
-              : 'No artifacts are in this folder.'
+              : current
+                ? 'No artifacts are in this folder.'
+                : 'You have no folder by that name.'
 
     return layout({
         title: `${current?.name ?? 'Your artifacts'} · PostHog Artifacts`,
@@ -613,6 +634,10 @@ export function homePage({
     ${folderChip('/?unfiled=1', 'Unfiled', folders.unfiled, view.kind === 'unfiled')}
     ${folders.folders.map((f) => folderChip(`/?folder=${encodeURIComponent(f.name)}`, f.name, f.count, f === current))}
   </nav>`
+      : ''}
+  ${folders.total ? searchForm(view, search) : ''}
+  ${search && artifacts.length
+      ? html`<p class="small muted search-summary">${artifacts.length >= 100 ? 'Showing the 100 most recently updated matches' : artifacts.length === 1 ? '1 match' : `${artifacts.length} matches`}</p>`
       : ''}
   <datalist id="folder-names">${folders.folders.map((f) => html`<option value="${f.name}"></option>`)}</datalist>
   <div class="card flush">

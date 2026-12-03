@@ -1,6 +1,7 @@
 import type { AppEnv, Format, User, Visibility } from './env'
 import { randomId, sha256Hex } from './lib/crypto'
 import { QuizError, parseQuiz } from './lib/quiz'
+import { INVISIBLE, searchPatterns } from './lib/search'
 
 export const MAX_CONTENT_BYTES = 5 * 1024 * 1024
 export const MAX_TITLE_LENGTH = 200
@@ -136,16 +137,22 @@ export async function getOwnedArtifact(env: AppEnv, id: string, user: User): Pro
 export async function listArtifacts(
     env: AppEnv,
     user: User,
-    { limit = 50, before, folder }: { limit?: number; before?: number; folder?: string | null } = {}
+    { limit = 50, before, folder, search }: { limit?: number; before?: number; folder?: string | null; search?: string } = {}
 ): Promise<Artifact[]> {
     const filter = folder === undefined ? '' : folder === null ? 'AND folder IS NULL' : 'AND folder = ?'
+    // Every word must appear in the title, description or folder. LIKE is case-insensitive for ASCII.
+    const patterns = searchPatterns(search ?? '')
+    const match = patterns
+        .map(() => `AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\')`)
+        .join(' ')
     const { results } = await env.DB.prepare(
-        `SELECT * FROM artifacts WHERE owner_email = ? AND updated_at < ? ${filter} ORDER BY updated_at DESC LIMIT ?`
+        `SELECT * FROM artifacts WHERE owner_email = ? AND updated_at < ? ${filter} ${match} ORDER BY updated_at DESC LIMIT ?`
     )
         .bind(
             user.email.toLowerCase(),
             before ?? Number.MAX_SAFE_INTEGER,
             ...(typeof folder === 'string' ? [folder] : []),
+            ...patterns.flatMap((p) => [p, p, p]),
             Math.min(Math.max(limit, 1), 200)
         )
         .all<Artifact>()
@@ -166,10 +173,7 @@ export interface FolderIndex {
 }
 
 export function cleanFolder(raw: string): string | null {
-    const name = raw
-        .replace(/\s+/g, ' ')
-        .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '')
-        .trim()
+    const name = raw.replace(/\s+/g, ' ').replace(INVISIBLE, '').trim()
     if (!name) return null
     if (name.length > MAX_FOLDER_LENGTH) throw new StoreError('invalid', `Folder names are limited to ${MAX_FOLDER_LENGTH} characters`)
     return name

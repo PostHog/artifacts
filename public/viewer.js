@@ -22,6 +22,17 @@
         if (event.key === 'Escape') for (const pop of pops) pop.open = false
     })
 
+    // "/" jumps to the artifact search on the home page, unless the user is already typing somewhere.
+    const search = document.querySelector('[data-search]')
+    document.addEventListener('keydown', (event) => {
+        if (!search || event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+        const target = event.target
+        if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+        event.preventDefault()
+        search.focus()
+        search.select()
+    })
+
     const form = document.querySelector('[data-share-form]')
     const link = document.querySelector('[data-share-link]')
     const copy = document.querySelector('[data-copy]')
