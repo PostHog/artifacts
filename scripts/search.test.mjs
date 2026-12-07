@@ -12,7 +12,7 @@ test('a query becomes one plain line', () => {
 test('bidi, zero-width and control characters are removed', () => {
     // A right-to-left override would reverse the page text that follows the query.
     assert.equal(cleanSearch('zz\u202e flagged'), 'zz flagged')
-    for (const ch of ['\u0000', '\u001b', '\u0085', '\u200b', '\u200e', '\u2028', '\u2066', '\u2069', '\ufeff']) {
+    for (const ch of ['\u0000', '\u001b', '\u0085', '\u061c', '\u200b', '\u200e', '\u2028', '\u2066', '\u2069', '\ufeff']) {
         assert.equal(cleanSearch(`road${ch}map`), 'road map', `U+${ch.codePointAt(0).toString(16).padStart(4, '0')}`)
     }
 })

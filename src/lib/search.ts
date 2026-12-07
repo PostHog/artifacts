@@ -8,7 +8,7 @@ export const MAX_SEARCH_WORD_LENGTH = 50
 export const MAX_SEARCHED_ARTIFACTS = 1000
 
 /** Control, zero-width and bidi-format characters: they can hide or reorder text shown back to people. */
-export const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g
+export const INVISIBLE = /[\u0000-\u001f\u061c\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g
 
 /** A search query as typed or as given in a link: one plain line, with nothing that can reorder the page around it. */
 export function cleanSearch(raw: string): string {
