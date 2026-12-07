@@ -44,7 +44,7 @@
     { "name": "COMMENT_LIMITER", "namespace_id": "4205", "simple": { "limit": 10, "period": 60 } },
     // Quiz submissions, per taker (and per IP for signed-out ones).
     { "name": "QUIZ_LIMITER", "namespace_id": "4206", "simple": { "limit": 10, "period": 60 } },
-    // Home page searches, per staff member. A search scans all of its owner's artifacts.
-    { "name": "SEARCH_LIMITER", "namespace_id": "4208", "simple": { "limit": 30, "period": 60 } }
+    // Home page searches, per staff member. A search scans up to 1,000 of its owner's artifacts.
+    { "name": "SEARCH_LIMITER", "namespace_id": "4208", "simple": { "limit": 10, "period": 60 } }
   ]
 }

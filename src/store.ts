@@ -139,11 +139,12 @@ export async function listArtifacts(
 ): Promise<Artifact[]> {
     const filter = folder === undefined ? '' : folder === null ? 'AND folder IS NULL' : 'AND folder = ?'
     // Every word must appear in the title, description or folder. LIKE is case-insensitive for ASCII.
-    // A search can't use an index, so it only looks at the owner's most recent artifacts (picked through the owner index).
+    // A search can't use an index, so it only looks at the owner's most recent artifacts (picked through the owner index),
+    // and only at the start of long descriptions.
     const patterns = searchPatterns(search ?? '')
     const recent = patterns.length ? 'AND id IN (SELECT id FROM artifacts WHERE owner_email = ? ORDER BY updated_at DESC LIMIT ?)' : ''
     const match = patterns
-        .map(() => `AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\')`)
+        .map(() => `AND (title LIKE ? ESCAPE '\\' OR substr(description, 1, 200) LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\')`)
         .join(' ')
     const { results } = await env.DB.prepare(
         `SELECT * FROM artifacts WHERE owner_email = ? AND updated_at < ? ${filter} ${recent} ${match} ORDER BY updated_at DESC LIMIT ?`

@@ -76,6 +76,7 @@ function folderView(c: Context<Env>): FolderView {
 app.get('/', async (c) => {
     const user = c.get('user')
     if (!user) return c.html(homePage({ user, artifacts: [], publicUrl: c.env.PUBLIC_URL }))
+    c.header('Cache-Control', 'private, no-store')
     const view = folderView(c)
     const search = cleanSearch(c.req.query('q') ?? '')
     if (search && !(await c.env.SEARCH_LIMITER.limit({ key: user.email.toLowerCase() })).success) {
