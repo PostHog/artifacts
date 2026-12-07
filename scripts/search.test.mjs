@@ -1,7 +1,7 @@
 // Unit tests for the home page search. Run with `pnpm test`.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MAX_SEARCH_LENGTH, MAX_SEARCH_WORD_LENGTH, cleanSearch, searchPatterns } from '../src/lib/search.ts'
+import { INVISIBLE, MAX_SEARCH_LENGTH, MAX_SEARCH_WORD_LENGTH, cleanSearch, searchPatterns } from '../src/lib/search.ts'
 
 test('a query becomes one plain line', () => {
     assert.equal(cleanSearch('  q3\n  revenue\treport  '), 'q3 revenue report')
@@ -30,4 +30,9 @@ test('only the first 8 words are searched', () => {
 
 test('long words are cut short, so one search stays cheap', () => {
     assert.deepEqual(searchPatterns('a'.repeat(199) + 'b'), [`%${'a'.repeat(MAX_SEARCH_WORD_LENGTH)}%`])
+})
+
+test('folder names keep the character set they were stored with', () => {
+    // cleanFolder strips INVISIBLE; U+061C was never in it, so existing folder names that contain it must stay reachable.
+    assert.equal('a\u061cb'.replace(INVISIBLE, ''), 'a\u061cb')
 })
