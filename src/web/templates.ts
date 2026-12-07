@@ -5,7 +5,7 @@ import type { User } from '../env'
 import type { PublicQuiz, QuestionStats, QuizQuestion } from '../lib/quiz'
 import type { QuizAttempt } from '../quiz-store'
 import { type Artifact, type Comment, type Commenter, type FolderIndex, type FolderSummary, MAX_FOLDER_LENGTH, type Version } from '../store'
-import { MAX_SEARCH_LENGTH } from '../lib/search'
+import { MAX_SEARCHED_ARTIFACTS, MAX_SEARCH_LENGTH } from '../lib/search'
 import { ROUNDHOG_STYLESHEET, SANDBOX } from './content'
 
 type Html = HtmlEscapedString | Promise<HtmlEscapedString>
@@ -625,6 +625,9 @@ export function homePage({
   </nav>`
       : ''}
   ${folders.total ? searchForm(view, search) : ''}
+  ${search && folders.total > MAX_SEARCHED_ARTIFACTS
+      ? html`<p class="small muted search-summary">Search covers your ${MAX_SEARCHED_ARTIFACTS.toLocaleString('en-US')} most recently updated artifacts.</p>`
+      : ''}
   ${search && artifacts.length
       ? html`<p class="small muted search-summary">${artifacts.length >= 100 ? 'Showing the 100 most recently updated matches' : artifacts.length === 1 ? '1 match' : `${artifacts.length} matches`}</p>`
       : ''}

@@ -1,7 +1,7 @@
 import type { AppEnv, Format, User, Visibility } from './env'
 import { randomId, sha256Hex } from './lib/crypto'
 import { QuizError, parseQuiz } from './lib/quiz'
-import { INVISIBLE, searchPatterns } from './lib/search'
+import { INVISIBLE, MAX_SEARCHED_ARTIFACTS, searchPatterns } from './lib/search'
 
 export const MAX_CONTENT_BYTES = 5 * 1024 * 1024
 export const MAX_TITLE_LENGTH = 200
@@ -139,17 +139,20 @@ export async function listArtifacts(
 ): Promise<Artifact[]> {
     const filter = folder === undefined ? '' : folder === null ? 'AND folder IS NULL' : 'AND folder = ?'
     // Every word must appear in the title, description or folder. LIKE is case-insensitive for ASCII.
+    // A search can't use an index, so it only looks at the owner's most recent artifacts (picked through the owner index).
     const patterns = searchPatterns(search ?? '')
+    const recent = patterns.length ? 'AND id IN (SELECT id FROM artifacts WHERE owner_email = ? ORDER BY updated_at DESC LIMIT ?)' : ''
     const match = patterns
         .map(() => `AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\')`)
         .join(' ')
     const { results } = await env.DB.prepare(
-        `SELECT * FROM artifacts WHERE owner_email = ? AND updated_at < ? ${filter} ${match} ORDER BY updated_at DESC LIMIT ?`
+        `SELECT * FROM artifacts WHERE owner_email = ? AND updated_at < ? ${filter} ${recent} ${match} ORDER BY updated_at DESC LIMIT ?`
     )
         .bind(
             user.email.toLowerCase(),
             before ?? Number.MAX_SAFE_INTEGER,
             ...(typeof folder === 'string' ? [folder] : []),
+            ...(patterns.length ? [user.email.toLowerCase(), MAX_SEARCHED_ARTIFACTS] : []),
             ...patterns.flatMap((p) => [p, p, p]),
             Math.min(Math.max(limit, 1), 200)
         )

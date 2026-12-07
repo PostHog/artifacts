@@ -4,6 +4,8 @@ export const MAX_SEARCH_LENGTH = 200
 const MAX_SEARCH_WORDS = 8
 /** LIKE '%word%' costs about field length x word length per row, so long words are cut short. */
 export const MAX_SEARCH_WORD_LENGTH = 50
+/** A search only looks at this many of its owner's most recently updated artifacts, so its cost can't grow with how many they own. */
+export const MAX_SEARCHED_ARTIFACTS = 1000
 
 /** Control, zero-width and bidi-format characters: they can hide or reorder text shown back to people. */
 export const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g
