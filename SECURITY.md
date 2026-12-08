@@ -73,10 +73,13 @@ This document covers artifacts.posthog.com: one Cloudflare Worker that does thre
 - **Cross-site POSTs.** State-changing POSTs check `Sec-Fetch-Site` (falling back to `Origin`) on top of the SameSite cookies.
 - **Login errors.** These travel as fixed codes, so nobody can put their own text on the sign-in page.
 - **Escaping.** Templates use hono/html auto-escaping, and `raw()` is used only for static SVGs.
+- **Third-party script.** The only one is posthog-js, for session replay on the artifact list (`src/lib/replay.ts`). It's pinned in `package.json` and the lockfile and copied into `public/vendor/posthog/` at build time, with external script loading off (the `no-external` build) and site apps off, so nothing is fetched from a CDN at runtime. Upgrading it is a reviewed lockfile change.
+- **`/ingest` proxy.** It forwards session-replay data to PostHog for the signed-in staffer only. It allows four fixed endpoints (`/e/`, `/i/v0/e/`, `/s/`, `/flags/`, plus our own token's remote config), never forwards cookies, never passes on a redirect, and rebuilds the response as JSON or plain text with the page CSP and `nosniff`, so nothing upstream can become a page on our origin. Uploads carry the staffer's distinct_id in a header; one from a recorder started for someone else is refused. Sign-out sends `Clear-Site-Data: "storage"`, and recorders still open in other tabs are refused once the session is gone.
 
 ### 6. Abuse and robustness
 - **Publish limits.** 5 MB per version and 30 publishes per minute per user. The MCP body limit (about 10 MB, to allow for JSON escaping) is enforced before the SDK sees the request, which works around an `agents` bug that applied a 4 MB default.
 - **Bounded queries.** The viewer's version list is capped.
+- **Replay uploads.** 2 MB per request (enforced on the stream, not just `Content-Length`) and 300 requests per minute per staffer.
 - **No orphaned files.** If the database write fails, the uploaded R2 object is deleted.
 - **Migrations.** They are idempotent (`IF NOT EXISTS`) and applied transactionally by the Worker.
 

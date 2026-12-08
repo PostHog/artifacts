@@ -58,7 +58,9 @@ const isLoopback = (url: string) => ['localhost', '127.0.0.1', '[::1]'].includes
 /** Where analytics go, or null when they are off: no token, or a local run aimed at a real host. Session replay follows the same rule. */
 export function analyticsTarget(env: AppEnv): { token: string; host: string } | null {
     const token = env.POSTHOG_PROJECT_TOKEN
-    const host = (env.POSTHOG_HOST || 'https://us.i.posthog.com').replace(/\/+$/, '')
+    // Just the origin: the replay proxy appends fixed paths to it.
+    const host = URL.parse(env.POSTHOG_HOST || 'https://us.i.posthog.com')?.origin
+    if (!host || host === 'null') return null
     if (!token) {
         if (isLocal(env)) {
             console.error(
