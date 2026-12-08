@@ -22,16 +22,46 @@
         if (event.key === 'Escape') for (const pop of pops) pop.open = false
     })
 
-    // "/" jumps to the artifact search on the home page, unless the user is already typing somewhere.
+    // Home page: filter the artifacts already on the page. Nothing is sent to the server.
+    const searchBox = document.querySelector('[data-search-box]')
     const search = document.querySelector('[data-search]')
-    document.addEventListener('keydown', (event) => {
-        if (!search || event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
-        const target = event.target
-        if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
-        event.preventDefault()
-        search.focus()
-        search.select()
-    })
+    const status = document.querySelector('[data-search-status]')
+    const rows = [...document.querySelectorAll('tr[data-search-text]')]
+    if (searchBox && search && status) {
+        searchBox.hidden = false
+        const capped = status.dataset.searchCapped === '1'
+        const filter = () => {
+            const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
+            let shown = 0
+            for (const row of rows) {
+                const text = row.dataset.searchText.toLowerCase()
+                row.hidden = !words.every((word) => text.includes(word))
+                if (!row.hidden) shown++
+            }
+            if (!words.length) status.textContent = ''
+            else if (!shown) status.textContent = 'No artifacts in this list match.'
+            else status.textContent = `${shown} of ${rows.length} shown.`
+            if (words.length && capped) status.textContent += ' Only your 100 most recently updated artifacts here are searched.'
+        }
+        search.addEventListener('input', filter)
+        search.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape' || !search.value) return
+            search.value = ''
+            filter()
+        })
+        // The browser may restore the box's text on back/forward.
+        filter()
+
+        // "/" jumps to the filter, unless the user is already typing somewhere.
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+            const target = event.target
+            if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+            event.preventDefault()
+            search.focus()
+            search.select()
+        })
+    }
 
     const form = document.querySelector('[data-share-form]')
     const link = document.querySelector('[data-share-link]')
