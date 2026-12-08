@@ -208,7 +208,12 @@ const SCRIPT = String.raw`(function () {
 
 /** Adds the annotator just before </body> (or at the end, if the artifact has no closing tag). */
 export function injectAnnotator(html: string, parentOrigin: string): string {
-    const tag = `<script>${SCRIPT.replace('__PARENT_ORIGIN__', JSON.stringify(parentOrigin))}</script>`
+    return injectScript(html, SCRIPT.replace('__PARENT_ORIGIN__', JSON.stringify(parentOrigin)))
+}
+
+/** Adds one of our scripts just before the last </body> (or at the end, if the artifact has no closing tag). */
+export function injectScript(html: string, script: string): string {
+    const tag = `<script>${script}</script>`
     let at = -1
     for (const match of html.matchAll(/<\/body\s*>/gi)) at = match.index
     return at === -1 ? html + tag : html.slice(0, at) + tag + html.slice(at)

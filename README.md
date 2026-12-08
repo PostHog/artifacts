@@ -72,12 +72,17 @@ The owner can turn comments on for an artifact (off by default, so nothing alrea
 
 ### Editing in the browser
 
-The owner can change an artifact without an agent. On the latest version, **Edit** opens the whole source (HTML, slides HTML, Markdown or quiz JSON) in an editor, and **Save** publishes it as a new version. Older versions are never changed: restore one first (see Versioning).
+The owner can change an artifact without an agent, on its latest version. Older versions are never changed: restore one first (see Versioning).
 
-- **Saving:** a new version, through the same `publish()` as MCP, with the same size limit and per-user publish rate limit. The note is what you type in "What changed?", or "Edited in the browser". Saving unchanged text publishes nothing. Quizzes are validated first, and a problem is shown by field name.
-- **Conflicts:** if a version was published after you opened the editor (by an agent, say), saving keeps your text and says so. Saving again publishes it over that version, which stays in the history.
+- **On the page (HTML and slides):** **Edit** keeps the artifact on screen. Click any text to change it, and the bar lists every change with an **Undo** each. **Save** publishes them as a new version; **Discard** throws them away. Only text changes: layout, formatting and links stay as they are, and an edit that would change them (deleting across a bold word, say) is undone with a note. **Edit source** in the bar opens the source editor instead.
+- **Source (every format):** the whole source (HTML, slides HTML, Markdown or quiz JSON) in an editor, at `/a/:id/edit`. Markdown and quizzes always open here, and so does **Edit** without JavaScript.
+
+How text edits reach the source: a script added to the owner's view of the latest version (like the comments script) records, for each changed text node, its text before and after and a little of the text around it. The server finds that text node in the source, decoding entities as a browser does (`src/lib/html-text.ts`), and replaces only the characters that changed, escaped, so entities, markup and spacing around them stay as written. Text the page's own script writes isn't in the source, so changing it is refused, as is text that repeats with identical surroundings; the error names the change, and the source editor handles it. Because each change names the text it replaces, edits still save after an agent publishes a newer version, unless that version changed the same text.
+
+- **Saving (both editors):** a new version, through the same `publish()` as MCP, with the same size limit and per-user publish rate limit. The note is what you type in "What changed?", or "Edited in the browser". Saving unchanged text publishes nothing. Quizzes are validated first, and a problem is shown by field name.
+- **Conflicts in the source editor:** if a version was published after you opened the editor (by an agent, say), saving keeps your text and says so. Saving again publishes it over that version, which stays in the history.
 - **Line endings:** browsers send a textarea's line breaks as CRLF. If the source had none, they are stored as LF, so later `edits` from an agent still match.
-- **Keys:** ⌘S (Ctrl+S) saves, Tab indents (press Escape first to Tab out of the box), and leaving with unsaved changes asks first. Without JavaScript the editor is a plain form.
+- **Source editor keys:** ⌘S (Ctrl+S) saves, Tab indents (press Escape first to Tab out of the box), and leaving with unsaved changes asks first. Without JavaScript the editor is a plain form.
 - **Agents:** an agent's copy of the source goes out of date when you edit. When its `edits` no longer match, the error names the latest version and its note and tells it to fetch the content again.
 
 ### Folders
@@ -183,7 +188,7 @@ Server-side events go to [project 2](https://us.posthog.com/project/2) via `post
 
 | Event | When | Key properties |
 |---|---|---|
-| `artifact published` | `publish_artifact`, a restore or a save in the browser | `artifact_id`, `version`, `is_new_artifact`, `format`, `size_bytes`, `visibility`, `has_folder`, `source` (`mcp` or `web`); from the browser also `edit_mode` (`restore` or `source`), and `restored_from` for a restore |
+| `artifact published` | `publish_artifact`, a restore or a save in the browser | `artifact_id`, `version`, `is_new_artifact`, `format`, `size_bytes`, `visibility`, `has_folder`, `source` (`mcp` or `web`); from the browser also `edit_mode` (`restore`, `source` or `inline`), `restored_from` for a restore, and `change_count` and `is_rebased` for text edits on the page |
 | `artifact visibility changed` | `set_visibility` or the Share button | `artifact_id`, `visibility`, `source` |
 | `artifact details updated` | `update_artifact`, or **Move** on the artifacts page | `artifact_id`, `is_title_changed`, `is_description_changed`, `is_folder_changed` |
 | `artifact deleted` | `delete_artifact` | `artifact_id` |
