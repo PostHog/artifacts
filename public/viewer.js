@@ -281,6 +281,37 @@
         })
     }
 
+    // --- Source editor ---------------------------------------------------------------------------------
+    // A plain form (it works without this): ⌘S / Ctrl+S saves, Tab indents (Escape first to Tab out of the box),
+    // and leaving with unsaved changes asks first.
+    const editor = document.querySelector('[data-source-editor]')
+    if (editor) {
+        const source = editor.querySelector('[data-source]')
+        // After a failed save the box holds text that was never published, so it starts out unsaved.
+        const saved = editor.dataset.unsaved ? null : source.value
+        let leaving = false
+        let escaped = false
+        const indent = /^\t/m.test(source.value) ? '\t' : /^ {2}\S/m.test(source.value) ? '  ' : '    '
+        window.addEventListener('beforeunload', (event) => {
+            if (!leaving && source.value !== saved) event.preventDefault()
+        })
+        editor.addEventListener('submit', () => (leaving = true))
+        source.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') return void (escaped = true)
+            if (event.key === 'Tab' && !escaped && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+                event.preventDefault()
+                // execCommand keeps the edit on the undo stack; setRangeText is the fallback.
+                if (!document.execCommand('insertText', false, indent)) source.setRangeText(indent, source.selectionStart, source.selectionEnd, 'end')
+            }
+            escaped = false
+        })
+        document.addEventListener('keydown', (event) => {
+            if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+            event.preventDefault()
+            editor.requestSubmit()
+        })
+    }
+
     document.querySelector('[data-fullscreen]')?.addEventListener('click', () => {
         document.querySelector('.viewer iframe')?.requestFullscreen?.().catch(() => {})
     })
