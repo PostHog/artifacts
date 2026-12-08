@@ -55,10 +55,10 @@ export const APP = 'posthog-artifacts'
 
 const isLoopback = (url: string) => ['localhost', '127.0.0.1', '[::1]'].includes(URL.parse(url)?.hostname ?? '')
 
-/** A posthog-node client set up for Workers, or null when analytics are off (no token, or a local run aimed at a real host). */
-export function analyticsClient(env: AppEnv, options: { geoip?: boolean } = {}): PostHog | null {
+/** Where analytics go, or null when they are off: no token, or a local run aimed at a real host. Session replay follows the same rule. */
+export function analyticsTarget(env: AppEnv): { token: string; host: string } | null {
     const token = env.POSTHOG_PROJECT_TOKEN
-    const host = env.POSTHOG_HOST || 'https://us.i.posthog.com'
+    const host = (env.POSTHOG_HOST || 'https://us.i.posthog.com').replace(/\/+$/, '')
     if (!token) {
         if (isLocal(env)) {
             console.error(
@@ -69,6 +69,14 @@ export function analyticsClient(env: AppEnv, options: { geoip?: boolean } = {}):
     }
     // Local runs only send to a local capture host, never to project 2.
     if (isLocal(env) && !isLoopback(host)) return null
+    return { token, host }
+}
+
+/** A posthog-node client set up for Workers, or null when analytics are off. */
+export function analyticsClient(env: AppEnv, options: { geoip?: boolean } = {}): PostHog | null {
+    const target = analyticsTarget(env)
+    if (!target) return null
+    const { token, host } = target
     // Setup follows https://posthog.com/docs/libraries/cloudflare-workers: a client per request, no batching.
     return new PostHog(token, { host, flushAt: 1, flushInterval: 0, disableGeoip: !options.geoip })
 }

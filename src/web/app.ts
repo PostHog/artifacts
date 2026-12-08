@@ -5,6 +5,7 @@ import { type ViewerActor, type ViewerType, actorIdentity, anonymousId, guestAna
 import type { Artifact, Comment } from '../store'
 import { deriveSecret, sign } from '../lib/crypto'
 import { isAllowedRedirectUri, isSelfHostedClientId, pageCsp } from '../lib/policy'
+import { shouldRecord, withReplay } from '../lib/replay'
 import { type Guest, clearGuestCookie, getGuest, getGuestIdentity, guestCookie, normalizeEmail } from '../lib/guest'
 import { LoginError, beginPostHogLogin, clientMetadata, finishPostHogLogin, loginErrorMessage } from '../lib/posthog-oauth'
 import { clearSessionCookie, getUser, isAllowedEmail, isLocal, isRevoked, safeNext, serializeCookie, sessionCookie } from '../lib/session'
@@ -25,6 +26,8 @@ const SCOPES = ['artifacts']
 app.use('*', async (c, next) => {
     c.set('user', await getUser(c.env, c.req.raw))
     await next()
+    const user = c.get('user')
+    if (user && shouldRecord(c.env, user, c.req.path, c.res)) c.res = withReplay(c.env, c.res, user)
     c.header('X-Robots-Tag', 'noindex, nofollow')
     c.header('X-Content-Type-Options', 'nosniff')
     // Artifact content sets its own sandbox CSP, framing rules and referrer policy.

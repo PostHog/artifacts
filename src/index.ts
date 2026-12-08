@@ -2,6 +2,7 @@ import { OAuthProvider } from '@cloudflare/workers-oauth-provider'
 import type { AppEnv } from './env'
 import { ensureSchema } from './lib/migrate'
 import { isAllowedRedirectUri } from './lib/policy'
+import { isIngestPath, proxyIngest } from './lib/replay'
 import { mcpApiHandler } from './mcp'
 import { app } from './web/app'
 
@@ -66,6 +67,8 @@ export default {
                 return new Response('Not found', { status: 404 })
             }
         }
+        // Session replay's same-origin PostHog proxy. Needs no session, schema or OAuth, so it skips all three.
+        if (isIngestPath(new URL(request.url).pathname)) return proxyIngest(request, env)
         // Dynamic client registration is unauthenticated; cap it per IP so it can't be used to fill KV.
         if (request.method === 'POST' && new URL(request.url).pathname === '/oauth/register') {
             const { success } = await env.REGISTER_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' })
