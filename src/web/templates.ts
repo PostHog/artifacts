@@ -607,7 +607,7 @@ export function homePage({
       : ''}
   ${artifacts.length > 1
       ? html`<div class="search" role="search" hidden data-search-box>
-    <input class="text" type="search" maxlength="200" placeholder="Filter this list" aria-label="Filter this list" autocomplete="off" data-search>
+    <input class="text" type="search" maxlength="200" placeholder="Filter this list" aria-label="Filter this list" autocomplete="off" spellcheck="false" data-search>
   </div>
   <p class="small muted search-summary" aria-live="polite" data-search-status data-search-capped="${artifacts.length >= 100 ? '1' : ''}"></p>`
       : ''}

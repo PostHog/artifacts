@@ -30,8 +30,9 @@
     if (searchBox && search && status) {
         searchBox.hidden = false
         const capped = status.dataset.searchCapped === '1'
-        // Lowercase both sides the same way. Greek has two lowercase sigmas (word-final and medial), so treat them as one.
-        const fold = (text) => text.toLowerCase().replace(/\u03c2/g, '\u03c3')
+        // Compare both sides the same loose way: accents dropped (NFKD, then marks removed), upper-then-lower case
+        // so that German sharp s (U+00DF) matches "SS", and Greek's two lowercase sigmas (word-final and medial) treated as one.
+        const fold = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').toUpperCase().toLowerCase().replace(/\u03c2/g, '\u03c3')
         const filter = () => {
             const words = fold(search.value).split(/\s+/).filter(Boolean)
             let shown = 0
