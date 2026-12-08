@@ -444,7 +444,8 @@ ${appBar({
         : undefined,
 })}
 ${!isLatest
-    ? html`<div class="banner">You're viewing version ${version.version}. People you share with only see the latest. <a href="/a/${artifact.id}">View latest (v${artifact.latest_version})</a></div>`
+    ? html`<div class="banner">You're viewing version ${version.version}. People you share with only see the latest. <a href="/a/${artifact.id}">View latest (v${artifact.latest_version})</a>
+  <form method="post" action="/a/${artifact.id}/restore"><input type="hidden" name="v" value="${version.version}"><button class="btn secondary" type="submit" title="Publish this version again as version ${artifact.latest_version + 1}. Nothing is deleted."><span>Restore this version</span></button></form></div>`
     : ''}
 ${quiz
     ? quizBody(artifact, quiz)

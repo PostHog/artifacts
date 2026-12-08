@@ -287,6 +287,8 @@ details.pop > summary::-webkit-details-marker { display: none; }
     font-size: 13px;
 }
 .banner a { font-weight: 700; }
+.banner form { margin: 0; }
+.banner .btn > span { padding: 5px 10px; font-size: 12px; }
 
 /* --- Pages (home, login, consent, errors) ---------------------------------- */
 .page { max-width: 880px; margin: 0 auto; padding: 48px 16px 80px; }

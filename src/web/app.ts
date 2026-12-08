@@ -8,7 +8,7 @@ import { isAllowedRedirectUri, isSelfHostedClientId, pageCsp } from '../lib/poli
 import { type Guest, clearGuestCookie, getGuest, getGuestIdentity, guestCookie, normalizeEmail } from '../lib/guest'
 import { LoginError, beginPostHogLogin, clientMetadata, finishPostHogLogin, loginErrorMessage } from '../lib/posthog-oauth'
 import { clearSessionCookie, getUser, isAllowedEmail, isLocal, isRevoked, safeNext, serializeCookie, sessionCookie } from '../lib/session'
-import { type Commenter, StoreError, addComment, cleanAnchor, cleanFolder, deleteComment, getArtifact, getContent, getVersion, isInvited, isOwner, listArtifacts, listComments, listFolders, listInvites, listVersions, removeFolder, renameFolder, setCommentNotifications, setCommentsEnabled, setFolder, setVisibility, shareUrl } from '../store'
+import { type Commenter, StoreError, addComment, cleanAnchor, cleanFolder, deleteComment, getArtifact, getContent, getOwnedArtifact, getVersion, isInvited, isOwner, listArtifacts, listComments, listFolders, listInvites, listVersions, publish, removeFolder, renameFolder, setCommentNotifications, setCommentsEnabled, setFolder, setVisibility, shareUrl } from '../store'
 import { type AgentTarget, type FrameAccess, agentContentUrl, contentOrigin, frameUrl, serveAgentContent, serveContent } from './content'
 import { claudeCodeLink, codexLink, handoverPrompt } from './handover'
 import { QuizError, parseAnswers, parseQuiz, publicQuiz, questionStats, scoreQuiz } from '../lib/quiz'
@@ -760,6 +760,66 @@ app.post('/a/:id/visibility', async (c) => {
         throw error
     }
 })
+
+// --- Restoring a version (owner only) ---------------------------------------------
+
+// Publishes an older version's content again as the new latest. Versions never change, so nothing is lost:
+// the version it replaces stays in the history and can be restored the same way.
+app.post('/a/:id/restore', async (c) => {
+    const user = c.get('user')
+    if (!user) return c.text('Sign in required', 401)
+    if (!sameOrigin(c)) return c.text('Forbidden', 403)
+    const from = Number((await c.req.formData().catch(() => new FormData())).get('v'))
+    try {
+        const artifact = await getOwnedArtifact(c.env, c.req.param('id'), user)
+        const version = Number.isInteger(from) ? await getVersion(c.env, artifact.id, from) : null
+        if (!version) return notFound(c)
+        if (version.version === artifact.latest_version) return c.redirect(`/a/${artifact.id}`)
+        const content = await getContent(c.env, version)
+        if (content == null) return notFound(c)
+        const { success } = await c.env.PUBLISH_LIMITER.limit({ key: user.email })
+        if (!success) return tooManyPublishes(c)
+        const published = await publish(c.env, user, {
+            artifactId: artifact.id,
+            content,
+            format: version.format,
+            note: `Restored from version ${version.version}`,
+        })
+        trackWebPublish(c, user, published, { edit_mode: 'restore', restored_from: version.version })
+        return c.redirect(`/a/${artifact.id}`)
+    } catch (error) {
+        if (!(error instanceof StoreError)) throw error
+        return error.code === 'not_found' ? notFound(c) : c.text(error.message, 400)
+    }
+})
+
+const tooManyPublishes = (c: Context<Env>) =>
+    c.html(
+        messagePage({ user: c.get('user'), title: 'Slow down', message: 'Too many publishes in the last minute. Wait a moment and try again.', status: 429 }),
+        429
+    )
+
+/** The same event as a publish through MCP, so the two can be compared on one insight. */
+function trackWebPublish(c: Context<Env>, user: User, { artifact, version }: Awaited<ReturnType<typeof publish>>, extra: Record<string, string | number | boolean>) {
+    track(
+        c.env,
+        c.executionCtx,
+        'artifact published',
+        user,
+        {
+            artifact_id: artifact.id,
+            version: version.version,
+            is_new_artifact: false,
+            format: version.format,
+            size_bytes: version.size,
+            visibility: artifact.visibility,
+            has_folder: !!artifact.folder,
+            source: 'web',
+            ...extra,
+        },
+        c.req.raw
+    )
+}
 
 app.post('/a/:id/comments', async (c) => {
     if (!sameOrigin(c)) return c.text('Forbidden', 403)
