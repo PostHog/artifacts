@@ -595,7 +595,7 @@ export function homePage({
     return layout({
         title: `${current?.name ?? 'Your artifacts'} · PostHog Artifacts`,
         body: html`${appBar({ user, next: '/', actions: html`<form method="post" action="/logout"><button class="ghost" type="submit">Sign out</button></form>` })}
-<main class="page">
+<main class="page" data-private-page>
   ${heading}
   ${view.kind === 'all' ? html`<p class="lede">Everything you've published. Ask Claude to publish or update one, or use <code>/share-artifact</code>.</p>` : ''}
   ${hasFolders

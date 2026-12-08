@@ -22,6 +22,18 @@
         if (event.key === 'Escape') for (const pop of pops) pop.open = false
     })
 
+    // Signed-in home page: the list is private. Hide it before the browser keeps the page for Back/Forward, and
+    // reload a restored copy so the server checks the session again (it may have been signed out or revoked).
+    const privatePage = document.querySelector('[data-private-page]')
+    if (privatePage) {
+        window.addEventListener('pagehide', () => {
+            privatePage.hidden = true
+        })
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) location.reload()
+        })
+    }
+
     // Home page: filter the artifacts already on the page. Nothing is sent to the server.
     const searchBox = document.querySelector('[data-search-box]')
     const search = document.querySelector('[data-search]')
@@ -30,9 +42,16 @@
     if (searchBox && search && status) {
         searchBox.hidden = false
         const capped = status.dataset.searchCapped === '1'
-        // Compare both sides the same loose way: accents dropped (NFKD, then marks removed), upper-then-lower case
-        // so that German sharp s (U+00DF) matches "SS", and Greek's two lowercase sigmas (word-final and medial) treated as one.
-        const fold = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').toUpperCase().toLowerCase().replace(/\u03c2/g, '\u03c3')
+        // Compare both sides the same loose way: accents dropped (NFKD, then marks removed), upper-then-lower case,
+        // German sharp s in either case (U+00DF, U+1E9E) as "ss", and Greek's two lowercase sigmas (word-final and medial) as one.
+        const fold = (text) =>
+            text
+                .normalize('NFKD')
+                .replace(/\p{M}/gu, '')
+                .toUpperCase()
+                .toLowerCase()
+                .replace(/\u00df/g, 'ss')
+                .replace(/\u03c2/g, '\u03c3')
         const filter = () => {
             const words = fold(search.value).split(/\s+/).filter(Boolean)
             let shown = 0
