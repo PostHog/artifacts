@@ -22,12 +22,12 @@
         if (event.key === 'Escape') for (const pop of pops) pop.open = false
     })
 
-    // Signed-in home page: the list is private. Hide it before the browser keeps the page for Back/Forward, and
+    // Signed-in home page: the list and the account menu are private. Hide the whole page before the browser keeps it for Back/Forward, and
     // reload a restored copy so the server checks the session again (it may have been signed out or revoked).
     const privatePage = document.querySelector('[data-private-page]')
     if (privatePage) {
         window.addEventListener('pagehide', () => {
-            privatePage.hidden = true
+            document.body.hidden = true
         })
         window.addEventListener('pageshow', (event) => {
             if (event.persisted) location.reload()
