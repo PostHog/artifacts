@@ -201,7 +201,14 @@ export function buildServer(env: AppEnv, user: User, ctx: Pick<ExecutionContext,
                 try {
                     content = applyEdits(current, args.edits)
                 } catch (error) {
-                    if (error instanceof EditError) throw new StoreError('invalid', `${error.message}. Nothing was published.`)
+                    if (error instanceof EditError) {
+                        // The owner can also change the latest version in the browser, so the agent's copy may be out of date.
+                        const stale = /not found/.test(error.message)
+                        throw new StoreError(
+                            'invalid',
+                            `${error.message}. Nothing was published.${stale ? ` The latest version is ${latest.version}${latest.note ? ` ("${latest.note}")` : ''}; if it changed since you last read it (the owner can edit in the browser), call get_artifact with include_content and retry.` : ''}`
+                        )
+                    }
                     throw error
                 }
                 format = args.format ?? latest.format

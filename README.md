@@ -70,6 +70,16 @@ The owner can turn comments on for an artifact (off by default, so nothing alrea
 - **Notifications:** each saved comment sends `artifact commented` to project 2 (see [Usage analytics](#usage-analytics)). The app sends no messages itself: a PostHog destination on that event tells the owner, routed on `artifact_owner`, sending only when `notify_owner` is true and `is_owner` is false. The owner can turn Slack notifications off (or back on) per artifact in the Comments panel, or with `comment_notifications` on `update_artifact` (so asking an agent to "disable notifications" works). They are on by default.
 - **Not included:** replies and edits. Claude can read comments, with the quoted text as `on_text`, using `list_comments`.
 
+### Editing in the browser
+
+The owner can change an artifact without an agent. On the latest version, **Edit** opens the whole source (HTML, slides HTML, Markdown or quiz JSON) in an editor, and **Save** publishes it as a new version. Older versions are never changed: restore one first (see Versioning).
+
+- **Saving:** a new version, through the same `publish()` as MCP, with the same size limit and per-user publish rate limit. The note is what you type in "What changed?", or "Edited in the browser". Saving unchanged text publishes nothing. Quizzes are validated first, and a problem is shown by field name.
+- **Conflicts:** if a version was published after you opened the editor (by an agent, say), saving keeps your text and says so. Saving again publishes it over that version, which stays in the history.
+- **Line endings:** browsers send a textarea's line breaks as CRLF. If the source had none, they are stored as LF, so later `edits` from an agent still match.
+- **Keys:** ⌘S (Ctrl+S) saves, Tab indents (press Escape first to Tab out of the box), and leaving with unsaved changes asks first. Without JavaScript the editor is a plain form.
+- **Agents:** an agent's copy of the source goes out of date when you edit. When its `edits` no longer match, the error names the latest version and its note and tells it to fetch the content again.
+
 ### Folders
 
 The owner can file each artifact in one folder. Folders are flat, and an artifact is in one folder or in none (Unfiled).
@@ -173,7 +183,7 @@ Server-side events go to [project 2](https://us.posthog.com/project/2) via `post
 
 | Event | When | Key properties |
 |---|---|---|
-| `artifact published` | `publish_artifact`, or a restore in the viewer | `artifact_id`, `version`, `is_new_artifact`, `format`, `size_bytes`, `visibility`, `has_folder`, `source` (`mcp` or `web`); from the viewer also `edit_mode` (`restore`) and `restored_from` |
+| `artifact published` | `publish_artifact`, a restore or a save in the browser | `artifact_id`, `version`, `is_new_artifact`, `format`, `size_bytes`, `visibility`, `has_folder`, `source` (`mcp` or `web`); from the browser also `edit_mode` (`restore` or `source`), and `restored_from` for a restore |
 | `artifact visibility changed` | `set_visibility` or the Share button | `artifact_id`, `visibility`, `source` |
 | `artifact details updated` | `update_artifact`, or **Move** on the artifacts page | `artifact_id`, `is_title_changed`, `is_description_changed`, `is_folder_changed` |
 | `artifact deleted` | `delete_artifact` | `artifact_id` |

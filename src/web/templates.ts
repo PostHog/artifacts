@@ -4,6 +4,7 @@ import type { HtmlEscapedString } from 'hono/utils/html'
 import type { User } from '../env'
 import type { PublicQuiz, QuestionStats, QuizQuestion } from '../lib/quiz'
 import type { QuizAttempt } from '../quiz-store'
+import type { Format } from '../env'
 import { type Artifact, type Comment, type Commenter, type FolderIndex, type FolderSummary, MAX_FOLDER_LENGTH, type Version } from '../store'
 import { ROUNDHOG_STYLESHEET, SANDBOX } from './content'
 
@@ -424,6 +425,7 @@ export function viewerPage({ quiz, comments, user, guest, invites, artifact, ver
   ${quiz && owner ? html`<a class="btn secondary" href="/a/${artifact.id}/results"><span>Results</span></a>` : ''}
   ${comments ? commentsPanel(artifact, comments) : ''}
   ${quiz && !owner ? '' : handover}
+  ${owner && isLatest ? html`<a class="btn secondary" href="/a/${artifact.id}/edit" title="Edit the source and publish a new version"><span>Edit</span></a>` : ''}
   ${share}`
 
     return layout({
@@ -452,6 +454,46 @@ ${quiz
     : html`<iframe src="${frameSrc}" title="${artifact.title}" ${version.format === 'slides' ? raw('data-autofocus') : ''} sandbox="${SANDBOX}" allow="clipboard-write; fullscreen" referrerpolicy="no-referrer"></iframe>`}
 </div>
 <div class="toast" role="status" aria-live="polite"></div>
+<script src="/viewer.js" defer></script>`,
+    })
+}
+
+const FORMAT_NAMES: Record<Format, string> = { html: 'HTML', slides: 'Slides (HTML)', markdown: 'Markdown', quiz: 'Quiz (JSON)' }
+
+interface EditorOptions {
+    user: User
+    artifact: Artifact
+    format: Format
+    /** The version the text was loaded from: saving fails with a conflict if another was published since. */
+    baseVersion: number
+    content: string
+    note?: string
+    error?: string
+}
+
+/** The owner's source editor: the latest version's whole source, saved as a new version. */
+export function editorPage({ user, artifact, format, baseVersion, content, note, error }: EditorOptions) {
+    const center = html`<h1 title="${artifact.title}">${artifact.title}</h1>
+  <span class="pill">Editing v${baseVersion}</span>
+  <span class="meta hide-sm">${FORMAT_NAMES[format]}</span>`
+    const actions = html`<a class="ghost" href="/a/${artifact.id}">Cancel</a>
+  <button class="btn" type="submit" form="source-editor"><span>Save</span></button>`
+    // The newline after <textarea> is eaten by the HTML parser, so a source that starts with one keeps it.
+    return layout({
+        title: `Edit ${artifact.title} · PostHog Artifacts`,
+        body: html`<div class="viewer">
+${appBar({ user, next: `/a/${artifact.id}/edit`, center, actions })}
+${error ? html`<div class="banner error" role="alert">${error}</div>` : ''}
+<form class="editor" id="source-editor" method="post" action="/a/${artifact.id}/edit" enctype="multipart/form-data" data-source-editor ${error ? raw('data-unsaved="1"') : ''}>
+  <input type="hidden" name="base_version" value="${baseVersion}">
+  <textarea name="content" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Source" data-source>
+${content}</textarea>
+  <div class="editor-foot">
+    <input class="text" name="note" maxlength="500" placeholder="What changed? (optional, shown in the version history)" aria-label="What changed" value="${note ?? ''}">
+    <span class="hint hide-sm" data-editor-hint>Saving publishes version ${baseVersion + 1}. People you share with see it straight away.</span>
+  </div>
+</form>
+</div>
 <script src="/viewer.js" defer></script>`,
     })
 }

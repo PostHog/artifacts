@@ -8,13 +8,13 @@ import { isAllowedRedirectUri, isSelfHostedClientId, pageCsp } from '../lib/poli
 import { type Guest, clearGuestCookie, getGuest, getGuestIdentity, guestCookie, normalizeEmail } from '../lib/guest'
 import { LoginError, beginPostHogLogin, clientMetadata, finishPostHogLogin, loginErrorMessage } from '../lib/posthog-oauth'
 import { clearSessionCookie, getUser, isAllowedEmail, isLocal, isRevoked, safeNext, serializeCookie, sessionCookie } from '../lib/session'
-import { type Commenter, StoreError, addComment, cleanAnchor, cleanFolder, deleteComment, getArtifact, getContent, getOwnedArtifact, getVersion, isInvited, isOwner, listArtifacts, listComments, listFolders, listInvites, listVersions, publish, removeFolder, renameFolder, setCommentNotifications, setCommentsEnabled, setFolder, setVisibility, shareUrl } from '../store'
+import { type Commenter, StoreError, addComment, cleanAnchor, cleanFolder, deleteComment, getArtifact, getContent, getOwnedArtifact, getVersion, isInvited, isOwner, listArtifacts, listComments, listFolders, listInvites, listVersions, MAX_CONTENT_BYTES, publish, removeFolder, renameFolder, setCommentNotifications, setCommentsEnabled, setFolder, setVisibility, shareUrl } from '../store'
 import { type AgentTarget, type FrameAccess, agentContentUrl, contentOrigin, frameUrl, serveAgentContent, serveContent } from './content'
 import { claudeCodeLink, codexLink, handoverPrompt } from './handover'
 import { QuizError, parseAnswers, parseQuiz, publicQuiz, questionStats, scoreQuiz } from '../lib/quiz'
 import { type Taker, attemptVersions, getAttempt, listAttempts, listTakerAttempts, parseStoredAnswers, recordAttempt } from '../quiz-store'
 import type { CommentsView, FolderView, QuizReveal, QuizView } from './templates'
-import { commentItemsHtml, consentPage, guestGatePage, homePage, loginPage, messagePage, quizErrorMessage, quizResultsPage, viewerPage } from './templates'
+import { commentItemsHtml, consentPage, editorPage, guestGatePage, homePage, loginPage, messagePage, quizErrorMessage, quizResultsPage, viewerPage } from './templates'
 
 type Env = { Bindings: AppEnv; Variables: { user: User | null } }
 
@@ -790,6 +790,77 @@ app.post('/a/:id/restore', async (c) => {
     } catch (error) {
         if (!(error instanceof StoreError)) throw error
         return error.code === 'not_found' ? notFound(c) : c.text(error.message, 400)
+    }
+})
+
+// --- Editing the source in the browser (owner only) ---------------------------------
+
+// The whole source of the latest version in a textarea, saved as a new version. It's an ordinary form, so it works
+// without JavaScript; viewer.js adds ⌘S, Tab and a warning before leaving with unsaved changes.
+app.get('/a/:id/edit', async (c) => {
+    const user = c.get('user')
+    if (!user) return loginRedirect(c)
+    const artifact = await getArtifact(c.env, c.req.param('id'))
+    if (!artifact || !isOwner(artifact, user)) return notFound(c)
+    const version = await getVersion(c.env, artifact.id, artifact.latest_version)
+    const content = version && (await getContent(c.env, version))
+    if (!version || content == null) return notFound(c)
+    c.header('Cache-Control', 'private, no-store')
+    return c.html(editorPage({ user, artifact, format: version.format, baseVersion: version.version, content }))
+})
+
+/** Multipart sends the source as-is; anything much past the content limit is refused before it is read. */
+const MAX_EDIT_FORM_BYTES = MAX_CONTENT_BYTES + 64 * 1024
+const MAX_NOTE_LENGTH = 500
+
+app.post('/a/:id/edit', async (c) => {
+    const user = c.get('user')
+    if (!user) return c.text('Sign in required', 401)
+    if (!sameOrigin(c)) return c.text('Forbidden', 403)
+    const artifact = await getArtifact(c.env, c.req.param('id'))
+    if (!artifact || !isOwner(artifact, user)) return notFound(c)
+    const length = Number(c.req.header('Content-Length'))
+    if (!Number.isFinite(length) || length > MAX_EDIT_FORM_BYTES) {
+        return c.html(messagePage({ user, title: 'Too large', message: `An artifact can be at most ${MAX_CONTENT_BYTES / 1024 / 1024} MB.` }), 413)
+    }
+    const data = await c.req.formData().catch(() => null)
+    const field = (name: string) => (typeof data?.get(name) === 'string' ? (data.get(name) as string) : '')
+    const baseVersion = Number(field('base_version'))
+    if (!data || !Number.isInteger(baseVersion)) return c.text('Bad request', 400)
+    const note = field('note').trim().slice(0, MAX_NOTE_LENGTH)
+
+    const latest = await getVersion(c.env, artifact.id, artifact.latest_version)
+    const current = latest && (await getContent(c.env, latest))
+    if (!latest || current == null) return notFound(c)
+    let content = field('content')
+    // Browsers send a textarea's line breaks as CRLF. Keep the source's own line endings, so text edits made later
+    // (through MCP, say) still match what the author or agent wrote.
+    if (!current.includes('\r')) content = content.replace(/\r\n?/g, '\n')
+    const again = (status: 400 | 409 | 429, error: string, base = baseVersion) =>
+        c.html(editorPage({ user, artifact, format: latest.format, baseVersion: base, content, note, error }), status)
+
+    if (baseVersion === latest.version && content === current) return c.redirect(`/a/${artifact.id}`)
+    const { success } = await c.env.PUBLISH_LIMITER.limit({ key: user.email })
+    if (!success) return again(429, 'Too many publishes in the last minute. Wait a moment and save again.')
+    try {
+        const published = await publish(c.env, user, {
+            artifactId: artifact.id,
+            content,
+            format: latest.format,
+            note: note || 'Edited in the browser',
+            baseVersion,
+        })
+        trackWebPublish(c, user, published, { edit_mode: 'source' })
+        return c.redirect(`/a/${artifact.id}`)
+    } catch (error) {
+        if (!(error instanceof StoreError)) throw error
+        if (error.code === 'not_found') return notFound(c)
+        if (error.code === 'conflict') {
+            // Keep what they typed, and base the next save on what is now the latest: saving again replaces it.
+            const now = (await getArtifact(c.env, artifact.id))?.latest_version ?? latest.version
+            return again(409, `Version ${now} was published while you were editing. Your text is below. Saving again publishes it over version ${now}, which stays in the version history.`, now)
+        }
+        return again(400, error.message)
     }
 })
 
