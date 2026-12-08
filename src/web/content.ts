@@ -3,6 +3,7 @@ import type { AppEnv } from '../env'
 import { openToken, sealToken } from '../lib/crypto'
 import { isRevoked } from '../lib/session'
 import { injectAnnotator } from './annotate'
+import { injectEditor } from './inline-edit'
 import { renderSlides } from './slides'
 import { getArtifact, getContent, getVersion, isInvited } from '../store'
 
@@ -42,6 +43,8 @@ interface AccessGrant {
 interface FrameGrant extends AccessGrant {
     /** The viewer can see comments on this (latest) version: add the annotator script to the content. */
     ann?: boolean
+    /** The owner's view of the latest HTML or slides version: add the inline editor script (src/web/inline-edit.ts). */
+    ed?: boolean
 }
 
 /** How the viewer got access: as the owner, or as someone the artifact is shared with. */
@@ -81,8 +84,20 @@ function accessGrant(id: string, version: number, access: FrameAccess, guestEmai
     }
 }
 
-export async function frameUrl(env: AppEnv, id: string, version: number, access: FrameAccess, guestEmail?: string, annotate = false): Promise<string> {
-    const grant: FrameGrant = { ...accessGrant(id, version, access, guestEmail), ...(annotate && { ann: true }) }
+export async function frameUrl(
+    env: AppEnv,
+    id: string,
+    version: number,
+    access: FrameAccess,
+    guestEmail?: string,
+    { annotate = false, edit = false }: { annotate?: boolean; edit?: boolean } = {}
+): Promise<string> {
+    const grant: FrameGrant = {
+        ...accessGrant(id, version, access, guestEmail),
+        ...(annotate && { ann: true }),
+        // Only ever for the owner: their grant is the one that carries no pub, team or guest.
+        ...(edit && access === 'owner' && { ed: true }),
+    }
     const token = await sealToken(env.SESSION_SECRET, 'frame', grant, FRAME_TOKEN_TTL)
     return `${contentOrigin(env)}/c/${id}/${version}?t=${encodeURIComponent(token)}`
 }
@@ -122,11 +137,18 @@ export async function serveContent(env: AppEnv, request: Request, id: string, ve
     const rendered = meta.format === 'markdown' ? renderMarkdown(content) : meta.format === 'slides' ? renderSlides(content) : content
     // Re-checked here, so turning comments off, or publishing a newer version, takes the script out on the next load.
     let annotate = false
-    if (grant.ann) {
+    let edit = false
+    if (grant.ann || grant.ed) {
         const artifact = await getArtifact(env, id)
-        annotate = !!artifact?.comments_enabled && artifact.latest_version === version
+        const latest = artifact?.latest_version === version
+        annotate = !!grant.ann && !!artifact?.comments_enabled && latest
+        // Re-checked like the annotator: only the owner's grant, only the latest version, only formats we can map back.
+        edit = !!grant.ed && !grant.pub && !grant.team && !grant.guest && latest && (meta.format === 'html' || meta.format === 'slides')
     }
-    return new Response(annotate ? injectAnnotator(rendered, new URL(env.PUBLIC_URL).origin) : rendered, { headers: contentHeaders(env) })
+    const parent = new URL(env.PUBLIC_URL).origin
+    let body = annotate ? injectAnnotator(rendered, parent) : rendered
+    if (edit) body = injectEditor(body, parent)
+    return new Response(body, { headers: contentHeaders(env) })
 }
 
 // --- Agent handover ----------------------------------------------------------------

@@ -281,6 +281,153 @@
         })
     }
 
+    // --- Editing text on the page ------------------------------------------------------------------------
+    // The iframe's editor script (src/web/inline-edit.ts) reports changed text. The artifact's own code shares that
+    // window and could send the same messages, so changes are only ever shown here as text, for review, and saved
+    // when the owner presses Save in this page.
+    const editBar = document.querySelector('[data-editbar]')
+    const editButton = document.querySelector('[data-edit-inline]')
+    const editFrame = document.querySelector('.viewer iframe')
+    if (editBar && editButton && editFrame) {
+        const viewer = document.querySelector('.viewer')
+        const count = editBar.querySelector('[data-edit-count]')
+        const review = count.closest('details')
+        const list = editBar.querySelector('[data-edit-list]')
+        const errorBox = editBar.querySelector('[data-edit-error]')
+        const saveButton = editBar.querySelector('[data-edit-save]')
+        const doneButton = editBar.querySelector('[data-edit-discard]')
+        const canComment = document.querySelector('[data-comments]')?.dataset.canComment === '1'
+        const send = (message) => editFrame.contentWindow?.postMessage({ pa: 1, ...message }, '*')
+        let editing = false
+        let saving = false
+        let leaving = false
+        let changes = []
+        const waiting = []
+
+        const showError = (message) => {
+            errorBox.textContent = message || ''
+            errorBox.title = message || ''
+            errorBox.hidden = !message
+        }
+        const str = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '')
+        const clip = (text, max, fromEnd) => (text.length <= max ? text : fromEnd ? '…' + text.slice(-max) : text.slice(0, max) + '…')
+        // One line per change: a little of the unchanged text, then what was removed and what was added.
+        const item = (change, failed) => {
+            const { before, after } = change
+            let head = 0
+            while (head < before.length && head < after.length && before[head] === after[head]) head++
+            let tail = 0
+            while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++
+            const li = document.createElement('li')
+            const part = (tag, text, className) => {
+                if (!text) return
+                const el = document.createElement(tag)
+                el.textContent = text
+                if (className) el.className = className
+                li.append(el)
+            }
+            part('span', clip(before.slice(0, head).replace(/\s+/g, ' ').trimStart(), 40, true), 'ctx')
+            part('del', clip(before.slice(head, before.length - tail), 200))
+            part('ins', clip(after.slice(head, after.length - tail), 200))
+            part('span', clip(before.slice(before.length - tail).replace(/\s+/g, ' ').trimEnd(), 40), 'ctx')
+            const undo = document.createElement('button')
+            undo.type = 'button'
+            undo.className = 'ghost'
+            undo.textContent = 'Undo'
+            undo.addEventListener('click', () => send({ type: 'edit-revert', ...change }))
+            li.append(' ', undo)
+            if (failed) li.classList.add('failed')
+            return li
+        }
+        const render = (failed) => {
+            list.replaceChildren(...changes.map((change, n) => item(change, n === failed)))
+            count.textContent = changes.length ? `${changes.length} change${changes.length === 1 ? '' : 's'} ▾` : 'No changes'
+            saveButton.disabled = saving || !changes.length
+            doneButton.textContent = changes.length ? 'Discard' : 'Done'
+        }
+        const setEditing = (on) => {
+            editing = on
+            editBar.hidden = !on
+            editButton.hidden = on
+            viewer.classList.toggle('editing', on)
+            send({ type: 'edit', on })
+            // The comment button would fight the editor over selections.
+            send({ type: 'config', canComment: on ? false : canComment })
+            if (on) editFrame.focus()
+        }
+        // Asks the iframe to finish the block being edited and report, then waits for the report (or not for long).
+        const flush = () =>
+            new Promise((resolve) => {
+                waiting.push(resolve)
+                send({ type: 'edit-flush' })
+                setTimeout(resolve, 800)
+            })
+
+        editButton.addEventListener('click', (event) => {
+            event.preventDefault()
+            showError('')
+            setEditing(true)
+        })
+        window.addEventListener('message', (event) => {
+            if (event.source !== editFrame.contentWindow) return
+            const message = event.data
+            if (!message || message.pa !== 1) return
+            if (message.type === 'edit-ready' && editing) setEditing(true)
+            else if (message.type === 'changes' && editing && Array.isArray(message.items)) {
+                changes = message.items
+                    .slice(0, 200)
+                    .filter((c) => c && typeof c.before === 'string' && c.before && typeof c.after === 'string')
+                    .map((c) => ({ before: str(c.before, 20000), after: str(c.after, 20000), prefix: str(c.prefix, 64), suffix: str(c.suffix, 64) }))
+                render()
+                waiting.splice(0).forEach((resolve) => resolve())
+            } else if (message.type === 'edit-error' && editing) {
+                showError('That edit changed the formatting, so it was undone. Use Edit source for that.')
+            }
+        })
+
+        saveButton.addEventListener('click', async () => {
+            if (saving) return
+            saving = true
+            render()
+            showError('')
+            await flush()
+            if (!changes.length) {
+                saving = false
+                return render()
+            }
+            try {
+                const response = await fetch(`/a/${editBar.dataset.artifact}/edit/text`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ base_version: Number(editBar.dataset.version), changes }),
+                })
+                const data = await response.json().catch(() => null)
+                if (!response.ok) {
+                    saving = false
+                    showError(typeof data?.error === 'string' ? data.error : "Couldn't save. Try again.")
+                    const failed = Number.isInteger(data?.index) ? data.index : undefined
+                    render(failed)
+                    if (failed !== undefined) review.open = true
+                    return
+                }
+                leaving = true
+                location.href = `/a/${editBar.dataset.artifact}`
+            } catch {
+                saving = false
+                showError("Couldn't reach the server. Try again.")
+                render()
+            }
+        })
+        doneButton.addEventListener('click', () => {
+            if (!changes.length) return setEditing(false)
+            leaving = true
+            location.reload()
+        })
+        window.addEventListener('beforeunload', (event) => {
+            if (editing && changes.length && !leaving) event.preventDefault()
+        })
+    }
+
     // --- Source editor ---------------------------------------------------------------------------------
     // A plain form (it works without this): ⌘S / Ctrl+S saves, Tab indents (Escape first to Tab out of the box),
     // and leaving with unsaved changes asks first.

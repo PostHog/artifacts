@@ -347,6 +347,29 @@ interface ViewerOptions {
 
 export function viewerPage({ quiz, comments, user, guest, invites, artifact, versions, version, owner, frameSrc, shareUrl }: ViewerOptions) {
     const isLatest = version.version === artifact.latest_version
+    // Text on the page maps back to an HTML source (src/lib/html-text.ts); Markdown and quizzes open the source editor.
+    const inlineEditable = version.format === 'html' || version.format === 'slides'
+    // Without JavaScript the Edit button is a link to the source editor, and this bar never shows.
+    const editBar =
+        owner && isLatest && inlineEditable
+            ? html`<div class="editbar" data-editbar data-artifact="${artifact.id}" data-version="${version.version}" hidden>
+  <span class="editbar-label"><strong>Editing text</strong><span class="hide-sm"> · Click any text to change it. Layout and formatting stay as they are.</span></span>
+  <details class="pop" data-close-outside>
+    <summary class="ghost" data-edit-count>No changes</summary>
+    <div class="panel left edit-review">
+      <h3>Changes</h3>
+      <p class="hint">Saving publishes them as version ${artifact.latest_version + 1}.</p>
+      <ol data-edit-list></ol>
+    </div>
+  </details>
+  <span class="editbar-error" role="alert" data-edit-error hidden></span>
+  <span class="editbar-actions">
+    <a class="ghost hide-sm" href="/a/${artifact.id}/edit">Edit source</a>
+    <button class="ghost" type="button" data-edit-discard>Done</button>
+    <button class="btn" type="button" data-edit-save disabled><span>Save</span></button>
+  </span>
+</div>`
+            : ''
     const author = artifact.owner_name ?? artifact.owner_email
 
     const versionPicker = owner
@@ -425,7 +448,11 @@ export function viewerPage({ quiz, comments, user, guest, invites, artifact, ver
   ${quiz && owner ? html`<a class="btn secondary" href="/a/${artifact.id}/results"><span>Results</span></a>` : ''}
   ${comments ? commentsPanel(artifact, comments) : ''}
   ${quiz && !owner ? '' : handover}
-  ${owner && isLatest ? html`<a class="btn secondary" href="/a/${artifact.id}/edit" title="Edit the source and publish a new version"><span>Edit</span></a>` : ''}
+  ${owner && isLatest
+      ? inlineEditable
+          ? html`<a class="btn secondary" href="/a/${artifact.id}/edit" title="Edit the text on the page" data-edit-inline><span>Edit</span></a>`
+          : html`<a class="btn secondary" href="/a/${artifact.id}/edit" title="Edit the source and publish a new version"><span>Edit</span></a>`
+      : ''}
   ${share}`
 
     return layout({
@@ -445,6 +472,7 @@ ${appBar({
         ? html`<form method="post" action="/a/${artifact.id}/signout"><button class="ghost" type="submit" title="Signed in as ${guest}">Sign out</button></form>`
         : undefined,
 })}
+${editBar}
 ${!isLatest
     ? html`<div class="banner">You're viewing version ${version.version}. People you share with only see the latest. <a href="/a/${artifact.id}">View latest (v${artifact.latest_version})</a>
   <form method="post" action="/a/${artifact.id}/restore"><input type="hidden" name="v" value="${version.version}"><button class="btn secondary" type="submit" title="Publish this version again as version ${artifact.latest_version + 1}. Nothing is deleted."><span>Restore this version</span></button></form></div>`

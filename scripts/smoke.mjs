@@ -1172,6 +1172,16 @@ assert.equal((await call('list_artifacts', { folder: '' })).artifacts.filter((a)
 for (const f of [f1, f2, f3]) await call('delete_artifact', { artifact_id: f.id })
 step('folders: web move, merge, rename and remove; names are escaped; removing deletes no artifact')
 
+// Web routes that publish share the per-user publish limit with MCP; like call(), wait it out instead of failing.
+const publishing = async (send) => {
+    let response = await send()
+    for (let waits = 0; waits < 2 && response.status === 429; waits++) {
+        await new Promise((resolve) => setTimeout(resolve, 61_000))
+        response = await send()
+    }
+    return response
+}
+
 // --- Restoring a version (owner only) ------------------------------------------------
 const rs = await call('publish_artifact', { title: 'Restore', format: 'html', content: '<!doctype html><h1>First</h1>' })
 await call('publish_artifact', { artifact_id: rs.id, format: 'markdown', content: '# Second' })
@@ -1188,7 +1198,7 @@ assert.equal(res.status, 403, 'cross-site restore refused')
 res = await form(owner, `/a/${rs.id}/restore`, { v: '9' })
 assert.equal(res.status, 404, 'a missing version cannot be restored')
 assert.equal((await call('get_artifact', { artifact_id: rs.id })).latest_version, 2, 'refused restores publish nothing')
-res = await form(owner, `/a/${rs.id}/restore`, { v: '1' })
+res = await publishing(() => form(owner, `/a/${rs.id}/restore`, { v: '1' }))
 assert.equal(res.status, 302)
 assert.equal(res.headers.get('Location'), `/a/${rs.id}`)
 const restored = await call('get_artifact', { artifact_id: rs.id, include_content: true })
@@ -1225,7 +1235,7 @@ const loaded = editorHtml.match(/<textarea name="content"[^>]*>([\s\S]*?)<\/text
 assert.equal(loaded, '\n\n&lt;!doctype html&gt;\n&lt;h1&gt;Draft&lt;/h1&gt;\n&lt;p&gt;a &amp;amp; b&lt;/p&gt;\n&lt;/textarea&gt;&lt;script&gt;x()&lt;/script&gt;', 'the source is escaped, and a leading newline survives the parser')
 assert.match(editorHtml, /name="base_version" value="1"/)
 
-const save = (jar, fields, headers) => multipart(jar, `/a/${se.id}/edit`, { base_version: '1', ...fields }, headers)
+const save = (jar, fields, headers) => publishing(() => multipart(jar, `/a/${se.id}/edit`, { base_version: '1', ...fields }, headers))
 const edited = '\r\n<!doctype html>\r\n<h1>Final</h1>\r\n<p>a &amp; b</p>\r\n'
 res = await save(other, { content: edited })
 assert.equal(res.status, 404, 'another staffer cannot save')
@@ -1263,11 +1273,64 @@ assert.match(await callError('publish_artifact', { artifact_id: se.id, edits: [{
 await call('delete_artifact', { artifact_id: se.id })
 
 const qe = await call('publish_artifact', { title: 'Quiz edit', format: 'quiz', content: JSON.stringify({ questions: [{ id: 'q1', type: 'true_false', prompt: 'Yes?', correct: ['true'] }] }) })
-res = await multipart(owner, `/a/${qe.id}/edit`, { base_version: '1', content: '{"questions": []}' })
+res = await publishing(() => multipart(owner, `/a/${qe.id}/edit`, { base_version: '1', content: '{"questions": []}' }))
 assert.equal(res.status, 400, 'an invalid quiz is refused')
 assert.match(await res.text(), /class="banner error"[\s\S]*questions/, 'with the reason, by field')
 assert.equal((await call('get_artifact', { artifact_id: qe.id })).latest_version, 1)
 await call('delete_artifact', { artifact_id: qe.id })
 step('source editor: owner only, same-origin only; conflicts keep the text; quizzes are validated')
+
+// --- Editing text on the page (owner only) --------------------------------------------------
+const ie = await call('publish_artifact', { title: 'Inline edit', format: 'html', content: '<!doctype html><body><h1>Title</h1><p>Grew <b>18%</b> &mdash; ok</p><p>Yes</p><p>Yes</p></body>' })
+const hasEditor = async (jar, path) => {
+    const page = await request(jar, path)
+    assert.equal(page.status, 200)
+    const html = await page.text()
+    const src = html.match(/<iframe src="([^"]+)"/)?.[1]?.replaceAll('&amp;', '&')
+    return { button: html.includes('data-edit-inline'), script: (await (await frame(jar, src)).text()).includes('__paEditInstalled') }
+}
+assert.deepEqual(await hasEditor(owner, `/a/${ie.id}`), { button: true, script: true }, 'the owner gets the inline editor on the latest version')
+await call('set_visibility', { artifact_id: ie.id, visibility: 'team' })
+assert.deepEqual(await hasEditor(other, `/a/${ie.id}`), { button: false, script: false }, 'viewers never get the editor script')
+await call('publish_artifact', { artifact_id: ie.id, edits: [{ old_text: 'Title', new_text: 'Report' }] })
+assert.deepEqual(await hasEditor(owner, `/a/${ie.id}?v=1`), { button: false, script: false }, 'nor does an old version')
+const md = await call('publish_artifact', { title: 'Md', format: 'markdown', content: '# x' })
+res = await request(owner, `/a/${md.id}`)
+const mdHtml = await res.text()
+assert.ok(mdHtml.includes(`href="/a/${md.id}/edit"`) && !mdHtml.includes('data-edit-inline'), 'markdown gets the source editor, not inline editing')
+assert.equal(((await (await frame(owner, await frameOf(await request(owner, `/a/${md.id}`)))).text()).includes('__paEditInstalled')), false)
+
+const text = (jar, body, headers = {}) =>
+    publishing(() => request(jar, `/a/${ie.id}/edit/text`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE, ...headers }, body: JSON.stringify(body) }))
+const grow = { before: '18%', after: '21%', prefix: 'ReportGrew ', suffix: ' — ok' }
+res = await text(other, { base_version: 2, changes: [grow] })
+assert.equal(res.status, 404, 'another staffer cannot save text edits')
+res = await text(anon, { base_version: 2, changes: [grow] })
+assert.equal(res.status, 401)
+res = await text(owner, { base_version: 2, changes: [grow] }, { 'Sec-Fetch-Site': 'cross-site' })
+assert.equal(res.status, 403, 'cross-site text edits refused')
+res = await text(owner, { base_version: 2, changes: [] })
+assert.equal(res.status, 400, 'an empty list is refused')
+res = await text(owner, { base_version: 2, changes: [{ before: 'Yes', after: 'No', prefix: '', suffix: '' }] })
+assert.equal(res.status, 409)
+assert.deepEqual(Object.keys(await res.json()).sort(), ['error', 'index'], 'an ambiguous change is refused, naming it')
+assert.equal((await call('get_artifact', { artifact_id: ie.id })).latest_version, 2, 'refused text edits publish nothing')
+
+// Based on version 1, saved after version 2 landed: the changes still apply, on top of version 2.
+res = await text(owner, { base_version: 1, changes: [grow, { before: 'Yes', after: 'No', prefix: '', suffix: 'Yes' }, { before: 'Grew ', after: 'Grew by ', prefix: 'Report', suffix: '18%' }] })
+assert.equal(res.status, 200, await res.clone().text())
+assert.deepEqual(await res.json(), { version: 3 })
+let ieGot = await call('get_artifact', { artifact_id: ie.id, include_content: true })
+assert.equal(ieGot.content, '<!doctype html><body><h1>Report</h1><p>Grew by <b>21%</b> &mdash; ok</p><p>No</p><p>Yes</p></body>', 'only the changed text is rewritten')
+assert.equal(ieGot.versions[0].note, 'Edited in the browser')
+assert.equal(ieGot.visibility, 'team')
+res = await text(owner, { base_version: 1, changes: [grow] })
+assert.equal(res.status, 409, 'text that has changed since is refused')
+assert.match((await res.json()).error, /Couldn't find "18%".*Version 3 was published while you were editing/)
+await call('delete_artifact', { artifact_id: ie.id })
+res = await publishing(() => request(owner, `/a/${md.id}/edit/text`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE }, body: JSON.stringify({ base_version: 1, changes: [{ before: 'x', after: 'y' }] }) }))
+assert.equal(res.status, 409, 'markdown is never edited as page text')
+await call('delete_artifact', { artifact_id: md.id })
+step('inline editing: owner only, latest HTML only; changes rebase onto newer versions and refuse what moved')
 
 console.log('\nAll smoke checks passed.')

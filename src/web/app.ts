@@ -11,6 +11,7 @@ import { clearSessionCookie, getUser, isAllowedEmail, isLocal, isRevoked, safeNe
 import { type Commenter, StoreError, addComment, cleanAnchor, cleanFolder, deleteComment, getArtifact, getContent, getOwnedArtifact, getVersion, isInvited, isOwner, listArtifacts, listComments, listFolders, listInvites, listVersions, MAX_CONTENT_BYTES, publish, removeFolder, renameFolder, setCommentNotifications, setCommentsEnabled, setFolder, setVisibility, shareUrl } from '../store'
 import { type AgentTarget, type FrameAccess, agentContentUrl, contentOrigin, frameUrl, serveAgentContent, serveContent } from './content'
 import { claudeCodeLink, codexLink, handoverPrompt } from './handover'
+import { type TextChange, TextEditError, applyTextChanges } from '../lib/html-text'
 import { QuizError, parseAnswers, parseQuiz, publicQuiz, questionStats, scoreQuiz } from '../lib/quiz'
 import { type Taker, attemptVersions, getAttempt, listAttempts, listTakerAttempts, parseStoredAnswers, recordAttempt } from '../quiz-store'
 import type { CommentsView, FolderView, QuizReveal, QuizView } from './templates'
@@ -637,6 +638,7 @@ app.get('/a/:id', async (c) => {
         c.req.raw
     )
 
+    const isLatest = version.version === artifact.latest_version
     // A quiz is rendered here, by us, from its definition: the answer key never goes to the browser, and there is no iframe.
     let quizView: QuizView | null = null
     if (version.format === 'quiz') quizView = await buildQuizView(c, view, version, actor)
@@ -652,7 +654,12 @@ app.get('/a/:id', async (c) => {
             comments: commentsView,
             version,
             owner,
-            frameSrc: quizView ? '' : await frameUrl(c.env, artifact.id, version.version, access, guest ?? undefined, !!commentsView?.enabled && version.version === artifact.latest_version),
+            frameSrc: quizView
+                ? ''
+                : await frameUrl(c.env, artifact.id, version.version, access, guest ?? undefined, {
+                      annotate: !!commentsView?.enabled && isLatest,
+                      edit: owner && isLatest && inlineEditable(version.format),
+                  }),
             shareUrl: shareUrl(c.env, artifact.id),
         })
     )
@@ -863,6 +870,74 @@ app.post('/a/:id/edit', async (c) => {
         return again(400, error.message)
     }
 })
+
+// --- Editing text on the page (owner only) -----------------------------------------
+
+const MAX_TEXT_CHANGES = 200
+const MAX_CHANGE_TEXT = 20_000
+const MAX_TEXT_EDIT_BYTES = 2 * 1024 * 1024
+
+/** The changes the viewer sends, checked field by field. They come from a message the artifact's script sent, so they're untrusted. */
+function parseTextChanges(value: unknown): TextChange[] | null {
+    if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TEXT_CHANGES) return null
+    const changes: TextChange[] = []
+    for (const item of value) {
+        if (!item || typeof item !== 'object') return null
+        const { before, after, prefix, suffix } = item as Record<string, unknown>
+        if (typeof before !== 'string' || typeof after !== 'string' || !before || before.length > MAX_CHANGE_TEXT || after.length > MAX_CHANGE_TEXT) return null
+        changes.push({ before, after, prefix: typeof prefix === 'string' ? prefix.slice(-64) : '', suffix: typeof suffix === 'string' ? suffix.slice(0, 64) : '' })
+    }
+    return changes
+}
+
+// Text changes made on the page, applied to the latest source and published as a new version. Each change names the
+// text it replaces, so changes made while someone else published still apply on top, as long as that text is still
+// there; if it isn't, nothing is published and the error says which change.
+app.post('/a/:id/edit/text', async (c) => {
+    const user = c.get('user')
+    if (!user) return c.json({ error: 'Sign in again to save.' }, 401)
+    if (!sameOrigin(c)) return c.json({ error: 'Forbidden' }, 403)
+    const artifact = await getArtifact(c.env, c.req.param('id'))
+    if (!artifact || !isOwner(artifact, user)) return c.json({ error: 'Not found' }, 404)
+    const length = Number(c.req.header('Content-Length'))
+    if (!Number.isFinite(length) || length > MAX_TEXT_EDIT_BYTES) return c.json({ error: 'Too many changes at once. Save some, then the rest.' }, 413)
+    const body = await c.req.json<{ base_version?: unknown; changes?: unknown }>().catch(() => null)
+    const changes = parseTextChanges(body?.changes)
+    if (!changes || !Number.isInteger(body?.base_version)) return c.json({ error: 'Nothing to save.' }, 400)
+    const { success } = await c.env.PUBLISH_LIMITER.limit({ key: user.email })
+    if (!success) return c.json({ error: 'Too many publishes in the last minute. Wait a moment and save again.' }, 429)
+
+    // Twice at most: if another version lands between reading the latest and publishing, apply the changes to that one.
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const now = await getArtifact(c.env, artifact.id)
+        const latest = now && (await getVersion(c.env, artifact.id, now.latest_version))
+        const current = latest && (await getContent(c.env, latest))
+        if (!latest || current == null) return c.json({ error: 'Not found' }, 404)
+        if (!inlineEditable(latest.format)) return c.json({ error: `Version ${latest.version} is ${latest.format}, which is edited as source. Reload the page.` }, 409)
+        let content: string
+        try {
+            content = applyTextChanges(current, changes)
+        } catch (error) {
+            if (!(error instanceof TextEditError)) throw error
+            const changed = latest.version !== body!.base_version ? ` Version ${latest.version} was published while you were editing, so it may have changed this text.` : ''
+            return c.json({ error: error.message + changed, index: error.index }, 409)
+        }
+        if (content === current) return c.json({ version: latest.version })
+        try {
+            const published = await publish(c.env, user, { artifactId: artifact.id, content, format: latest.format, note: 'Edited in the browser', baseVersion: latest.version })
+            trackWebPublish(c, user, published, { edit_mode: 'inline', change_count: changes.length, is_rebased: latest.version !== body!.base_version })
+            return c.json({ version: published.version.version })
+        } catch (error) {
+            if (!(error instanceof StoreError)) throw error
+            if (error.code === 'conflict' && attempt === 0) continue
+            return c.json({ error: error.message }, error.code === 'not_found' ? 404 : error.code === 'conflict' ? 409 : 400)
+        }
+    }
+    return c.json({ error: 'The artifact was updated at the same moment. Save again.' }, 409)
+})
+
+/** Text edits on the page map back to an HTML source; Markdown and quizzes are edited as source. */
+const inlineEditable = (format: string) => format === 'html' || format === 'slides'
 
 const tooManyPublishes = (c: Context<Env>) =>
     c.html(
