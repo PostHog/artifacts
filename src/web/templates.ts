@@ -580,7 +580,7 @@ export function homePage({
         view.kind === 'all'
             ? html`<h1>Your artifacts</h1>`
             : html`<div class="page-head">
-    <h1><a class="crumb" href="/">Your artifacts</a> <span class="crumb-sep">/</span> ${view.kind === 'unfiled' ? 'Unfiled' : (current?.name ?? view.name)}</h1>
+    <h1><a class="crumb" href="/">Your artifacts</a> <span class="crumb-sep">/</span> ${view.kind === 'unfiled' ? 'Unfiled' : (current?.name ?? 'Folder not found')}</h1>
     ${current ? folderActions(current) : ''}
   </div>`
     const empty =
@@ -588,7 +588,9 @@ export function homePage({
             ? html`Nothing here yet. In Claude Code, try <code>/share-artifact</code>.`
             : view.kind === 'unfiled'
               ? 'Every artifact is in a folder.'
-              : 'No artifacts are in this folder.'
+              : current
+                ? 'No artifacts are in this folder.'
+                : 'You have no folder by that name.'
 
     return layout({
         title: `${current?.name ?? 'Your artifacts'} · PostHog Artifacts`,

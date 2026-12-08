@@ -30,11 +30,13 @@
     if (searchBox && search && status) {
         searchBox.hidden = false
         const capped = status.dataset.searchCapped === '1'
+        // Lowercase both sides the same way. Greek has two lowercase sigmas (word-final and medial), so treat them as one.
+        const fold = (text) => text.toLowerCase().replace(/\u03c2/g, '\u03c3')
         const filter = () => {
-            const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
+            const words = fold(search.value).split(/\s+/).filter(Boolean)
             let shown = 0
             for (const row of rows) {
-                const text = row.dataset.searchText.toLowerCase()
+                const text = fold(row.dataset.searchText)
                 row.hidden = !words.every((word) => text.includes(word))
                 if (!row.hidden) shown++
             }
@@ -49,7 +51,12 @@
             search.value = ''
             filter()
         })
-        // The browser may restore the box's text on back/forward.
+        // Don't keep what was typed in a page the browser caches for Back (for example after signing out).
+        window.addEventListener('pagehide', () => {
+            search.value = ''
+            filter()
+        })
+        // The browser may still fill the box in on reload.
         filter()
 
         // "/" jumps to the filter, unless the user is already typing somewhere.

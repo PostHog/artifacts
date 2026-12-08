@@ -75,6 +75,8 @@ function folderView(c: Context<Env>): FolderView {
 app.get('/', async (c) => {
     const user = c.get('user')
     if (!user) return c.html(homePage({ user, artifacts: [], publicUrl: c.env.PUBLIC_URL }))
+    // The list is private: don't let the browser keep a copy (for Back after signing out) or any cache store it.
+    c.header('Cache-Control', 'private, no-store')
     const view = folderView(c)
     const [artifacts, folders] = await Promise.all([
         listArtifacts(c.env, user, { limit: 100, folder: view.kind === 'all' ? undefined : view.kind === 'unfiled' ? null : view.name }),
