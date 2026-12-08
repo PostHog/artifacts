@@ -1,6 +1,6 @@
 // End-to-end smoke test against a local `pnpm dev` server (DEV_LOGIN must be enabled).
 // Walks the real MCP OAuth flow (DCR → consent → PKCE token), drives the MCP tools, and checks viewer access rules.
-// Usage: node scripts/smoke.mjs [baseUrl]
+// Usage: node scripts/smoke.mjs [baseUrl] [redirectUri]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
@@ -65,8 +65,15 @@ assert.equal(res.status, 401)
 assert.match(res.headers.get('WWW-Authenticate') ?? '', /resource_metadata/)
 step('unauthenticated /mcp → 401 with resource metadata')
 
+res = await request(null, '/.well-known/oauth-authorization-server')
+assert.equal(res.status, 200)
+const metadata = await res.json()
+assert.equal(metadata.issuer, new URL(BASE).origin)
+assert.equal(metadata.authorization_response_iss_parameter_supported, true)
+step('authorization server advertises issuer identification')
+
 // 3. Dynamic client registration
-const redirectUri = 'http://localhost:9999/callback'
+const redirectUri = process.argv[3] ?? 'http://localhost:9999/callback'
 res = await request(null, '/oauth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -90,22 +97,32 @@ authorize.search = new URLSearchParams({
     code_challenge_method: 'S256',
     resource: `${BASE}/mcp`,
 }).toString()
-res = await request(owner, authorize.pathname + authorize.search)
-assert.equal(res.status, 200, `consent page: ${res.status} ${await res.clone().text()}`)
-const page = await res.text()
-const handle = page.match(/name="handle" value="([^"]+)"/)?.[1]
-assert.ok(handle, 'consent handle present')
-res = await request(owner, '/authorize', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: BASE },
-    body: new URLSearchParams({ handle, scope: 'artifacts', decision: 'approve' }),
-})
-assert.equal(res.status, 302, await res.clone().text())
-const callback = new URL(res.headers.get('Location'))
-assert.equal(callback.searchParams.get('state'), 'xyz')
+async function submitConsent(decision) {
+    const page = await request(owner, authorize.pathname + authorize.search)
+    assert.equal(page.status, 200, `consent page: ${page.status} ${await page.clone().text()}`)
+    const handle = (await page.text()).match(/name="handle" value="([^"]+)"/)?.[1]
+    assert.ok(handle, 'consent handle present')
+    const response = await request(owner, '/authorize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: BASE },
+        body: new URLSearchParams({ handle, scope: 'artifacts', decision }),
+    })
+    assert.equal(response.status, 302, await response.clone().text())
+    const callback = new URL(response.headers.get('Location'))
+    assert.equal(callback.searchParams.get('state'), 'xyz')
+    assert.deepEqual(callback.searchParams.getAll('iss'), [metadata.issuer])
+    return callback
+}
+
+const denied = await submitConsent('deny')
+assert.equal(denied.searchParams.get('error'), 'access_denied')
+assert.equal(denied.searchParams.has('code'), false)
+step('consent denial includes issuer')
+
+const callback = await submitConsent('approve')
 const code = callback.searchParams.get('code')
 assert.ok(code)
-step('consent + authorization code')
+step('consent + authorization code includes issuer')
 
 // 5. Token
 res = await request(null, '/oauth/token', {
@@ -507,6 +524,36 @@ assert.equal(res.status, 403, 'cross-site settings change refused')
 res = await form(owner, `/a/${cm.id}/comments/settings`, { enabled: '1' })
 assert.equal(res.status, 302)
 step('comments: off by default, owner-only switch')
+
+// Slack notifications: on by default, with an owner-only switch in the panel.
+const notifications = (jar, enabled, headers) => form(jar, `/a/${cm.id}/comments/notifications`, { enabled }, headers)
+const panel = async () => (await view(owner, `/a/${cm.id}`)).text()
+assert.match(await panel(), /Slack notifications are on/)
+res = await notifications(other, '0')
+assert.equal(res.status, 404, 'non-owners cannot change notifications')
+res = await notifications(anon, '0')
+assert.equal(res.status, 401, 'signed-out visitors cannot change notifications')
+res = await notifications(owner, '0', { Origin: 'https://evil.example' })
+assert.equal(res.status, 403, 'cross-site change refused')
+assert.match(await panel(), /Slack notifications are on/, 'refused requests change nothing')
+res = await notifications(owner, '0')
+assert.equal(res.status, 302)
+assert.match(await panel(), /Slack notifications are off/)
+await notifications(owner, '1')
+assert.match(await panel(), /Slack notifications are on/)
+step('comments: Slack notifications on by default, owner-only switch')
+
+// The same switch over MCP.
+let viaMcp = await call('update_artifact', { artifact_id: cm.id, comment_notifications: false })
+assert.equal(viaMcp.comment_notifications, false)
+assert.equal(viaMcp.comments_enabled, true, 'leaves comments as they were')
+assert.match(await panel(), /Slack notifications are off/, 'the page shows the MCP change')
+viaMcp = await call('update_artifact', { artifact_id: cm.id, title: viaMcp.title })
+assert.equal(viaMcp.comment_notifications, false, 'an update without the field keeps the setting')
+viaMcp = await call('update_artifact', { artifact_id: cm.id, comment_notifications: true })
+assert.equal(viaMcp.comment_notifications, true)
+assert.match(await panel(), /Slack notifications are on/)
+step('comments: MCP update_artifact turns Slack notifications off and on')
 
 // Staff on a team artifact comment; text is escaped.
 res = await post(other, '<img src=x onerror=alert(1)> first thought')

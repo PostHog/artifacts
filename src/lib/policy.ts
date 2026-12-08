@@ -4,7 +4,7 @@ import type { AppEnv } from '../env'
  * Where MCP OAuth clients may receive tokens. Loopback covers local clients (Claude Code, Cursor,
  * MCP Inspector); MCP_REDIRECT_HOSTS lists hosted client domains (claude.ai connectors by default);
  * MCP_REDIRECT_URIS lists exact https callback URIs (origin + pathname, no query) such as Google
- * Antigravity's https://antigravity.google/oauth-callback.
+ * Antigravity's https://antigravity.google/oauth-callback; the PostHog MCP Store callback is fixed below.
  *
  * Without this, anyone can register a client (DCR or CIMD) that sends tokens to their own server and
  * phish a staffer into clicking Allow: the consent page warns, but a policy beats a warning.
@@ -34,6 +34,7 @@ function allowedRedirectUris(env: AppEnv): string[] {
 }
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+const POSTHOG_MCP_OAUTH_CALLBACK = 'https://us.posthog.com/api/mcp_store/oauth_redirect/'
 
 export function isAllowedRedirectUri(env: AppEnv, uri: string): boolean {
     let url: URL
@@ -44,6 +45,7 @@ export function isAllowedRedirectUri(env: AppEnv, uri: string): boolean {
     }
     if (url.username || url.password || url.hash) return false
     if (LOOPBACK.has(url.hostname)) return url.protocol === 'http:' || url.protocol === 'https:'
+    if (uri === POSTHOG_MCP_OAUTH_CALLBACK) return true
     if (url.protocol === 'https:' && !url.search && allowedRedirectUris(env).includes(url.origin + url.pathname)) return true
     return url.protocol === 'https:' && allowedRedirectHosts(env).includes(url.hostname)
 }
@@ -64,12 +66,15 @@ export function isSelfHostedClientId(env: AppEnv, clientId: string): boolean {
 /** CSP for our own pages (not artifact content, which carries its own sandbox CSP). */
 export function pageCsp(env: AppEnv, contentOrigin: string): string {
     // form-action also governs the redirect after the consent form posts, so it must include where
-    // MCP clients receive their authorization code.
+    // MCP clients receive their authorization code. Browsers that check form-action after a redirect
+    // ignore the source path (CSP Level 3), so only the server-side redirect policy enforces exact
+    // callback paths (the PostHog MCP Store callback and MCP_REDIRECT_URIS).
     const formTargets = [
         "'self'",
         'http://localhost:*',
         'http://127.0.0.1:*',
         'http://[::1]:*',
+        POSTHOG_MCP_OAUTH_CALLBACK,
         ...allowedRedirectHosts(env).map((h) => `https://${h}`),
         ...allowedRedirectUris(env),
     ]
