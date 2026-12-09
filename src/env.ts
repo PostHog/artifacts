@@ -24,6 +24,8 @@ export interface AppEnv {
     COMMENT_LIMITER: RateLimit
     QUIZ_LIMITER: RateLimit
     REGISTER_LIMITER: RateLimit
+    /** Reads of other people's artifact bodies through MCP, per reader. */
+    READ_LIMITER: RateLimit
 }
 
 /** Identity of a signed-in PostHog staff member, shared by web sessions and MCP tokens. */

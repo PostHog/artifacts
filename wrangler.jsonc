@@ -43,6 +43,8 @@
     // Comments, per commenter.
     { "name": "COMMENT_LIMITER", "namespace_id": "4205", "simple": { "limit": 10, "period": 60 } },
     // Quiz submissions, per taker (and per IP for signed-out ones).
-    { "name": "QUIZ_LIMITER", "namespace_id": "4206", "simple": { "limit": 10, "period": 60 } }
+    { "name": "QUIZ_LIMITER", "namespace_id": "4206", "simple": { "limit": 10, "period": 60 } },
+    // Reads of other people's artifact bodies through MCP (get_artifact), per reader.
+    { "name": "READ_LIMITER", "namespace_id": "4207", "simple": { "limit": 30, "period": 60 } }
   ]
 }
