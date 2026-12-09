@@ -103,7 +103,7 @@ Each fills in a prompt without sending it. The prompt names the artifact and its
 | `publish_artifact` | Create an artifact (HTML or Markdown), or add a version with `artifact_id`. Private unless `visibility` is `"team"`, `"invited"` (with `invited_emails`) or `"public"`. `folder` files it in a folder. |
 | `list_artifacts` | Your artifacts, newest first. `folder` filters by folder, and `""` lists the unfiled ones. |
 | `list_folders` | Your folders with their artifact counts, and the count of unfiled artifacts. |
-| `get_artifact` | Metadata, version history, and optionally a version's content. |
+| `get_artifact` | Your own artifact: metadata, version history, and optionally a version's content. A colleague's artifact shared with you (team, public, or invited with you on the list): its metadata, author, and optionally the latest version's content. Never a private one, an older version, or a quiz's source. |
 | `set_visibility` | `private`, `team`, `invited` (with `invited_emails`, which replaces the list) or `public`. |
 | `update_artifact` | Rename, change the description, move to a folder (`folder`), turn comments on or off (`comments_enabled`), or turn Slack notifications about new comments on or off (`comment_notifications`). |
 | `brand_artifact` | Make an artifact you own follow the [PostHog brandbook](https://brand.posthog.com/llms.txt): adds the RoundHog typeface and brand colour variables to the latest HTML or slides version (as a new version) and returns the palette, logo and illustration guidelines for the agent to finish with. |

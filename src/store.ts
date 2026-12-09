@@ -1,5 +1,6 @@
 import type { AppEnv, Format, User, Visibility } from './env'
 import { randomId, sha256Hex } from './lib/crypto'
+import { sharedWithViewer } from './lib/policy'
 import { QuizError, parseQuiz } from './lib/quiz'
 
 export const MAX_CONTENT_BYTES = 5 * 1024 * 1024
@@ -131,6 +132,19 @@ export async function getOwnedArtifact(env: AppEnv, id: string, user: User): Pro
     const artifact = await getArtifact(env, id)
     if (!artifact || !isOwner(artifact, user)) throw new StoreError('not_found', `Artifact ${id} not found`)
     return artifact
+}
+
+/**
+ * Returns the artifact if `user` owns it or it is shared with them (team, public, or invited with their address on
+ * the list); otherwise behaves as if it does not exist. Non-owners may only ever read the latest version.
+ */
+export async function getReadableArtifact(env: AppEnv, id: string, user: User): Promise<{ artifact: Artifact; owner: boolean }> {
+    const artifact = await getArtifact(env, id)
+    if (artifact && isOwner(artifact, user)) return { artifact, owner: true }
+    if (artifact && sharedWithViewer(artifact.visibility, artifact.visibility === 'invited' && (await isInvited(env, artifact.id, user.email)))) {
+        return { artifact, owner: false }
+    }
+    throw new StoreError('not_found', `Artifact ${id} not found`)
 }
 
 export async function listArtifacts(
