@@ -23,7 +23,7 @@ then `/mcp` to sign in with their PostHog account, and stop.
 
 ## 2. Pick a format
 
-- **markdown** is for prose: write-ups, notes, plans, summaries. The site renders it with PostHog typography.
+- **markdown** is for prose: write-ups, notes, plans, summaries. The site renders it with PostHog typography. To let a wide table, image or code block use the full page width, wrap it in `<div class="wide">` with a blank line after the opening tag and before `</div>` (top-level only, not inside a list).
 - **quiz** is for questions people answer and get scored on: training, a check of understanding, a readiness test. See "Writing quizzes" below.
 - **slides** is for decks: a presentation, a readout, a pitch, anything the user calls slides. See "Writing slides" below.
 - **html** is for anything visual or interactive: charts, dashboards, tables you can sort, designed pages. Send one complete, self-contained document. Inline the CSS and JS. External scripts may only come from public CDNs, with pinned versions.

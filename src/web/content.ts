@@ -220,6 +220,9 @@ table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto
 th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
 th { background: var(--code); }
 img { max-width: 100%; border-radius: 6px; }
+/* A top-level <div class="wide"> breaks a block out of the text column, up to 1600px with a 24px gutter. */
+body > article > .wide { margin-inline: calc(50% - min(800px, 50vw - 24px)); }
+body > article > .wide table { width: max-content; max-width: 100%; margin-inline: auto; }
 hr { border: 0; border-top: 1px solid var(--border); margin: 2.5em 0; }
 li + li { margin-top: 0.25em; }
 `
