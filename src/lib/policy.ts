@@ -68,3 +68,14 @@ export function pageCsp(env: AppEnv, contentOrigin: string): string {
         "frame-ancestors 'none'",
     ].join('; ')
 }
+
+/**
+ * Whether a signed-in staff member may read someone else's artifact through MCP. It mirrors the viewer page:
+ * team and public artifacts are open to every signed-in user, and an invited one only when the user's own
+ * address or domain is on its list (being staff earns nothing there). Private ones stay owner-only.
+ */
+export function sharedWithViewer(visibility: string, onInviteList: boolean): boolean {
+    if (visibility === 'team' || visibility === 'public') return true
+    if (visibility === 'invited') return onInviteList
+    return false
+}

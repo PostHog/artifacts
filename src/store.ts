@@ -1,5 +1,6 @@
 import type { AppEnv, Format, User, Visibility } from './env'
 import { randomId, sha256Hex } from './lib/crypto'
+import { sharedWithViewer } from './lib/policy'
 import { QuizError, parseQuiz } from './lib/quiz'
 
 export const MAX_CONTENT_BYTES = 5 * 1024 * 1024
@@ -131,6 +132,31 @@ export async function getOwnedArtifact(env: AppEnv, id: string, user: User): Pro
     const artifact = await getArtifact(env, id)
     if (!artifact || !isOwner(artifact, user)) throw new StoreError('not_found', `Artifact ${id} not found`)
     return artifact
+}
+
+/**
+ * Returns the artifact if `user` owns it or it is shared with them (team, public, or invited with their address on
+ * the list); otherwise behaves as if it does not exist. Non-owners may only ever read the latest version.
+ *
+ * The artifact row (visibility, latest_version) and the invite check come from one statement, so they are one
+ * snapshot: a concurrent republish can't pair the new allowlist with the version it replaced.
+ */
+export async function getReadableArtifact(env: AppEnv, id: string, user: User): Promise<{ artifact: Artifact; owner: boolean }> {
+    if (!/^[0-9A-Za-z]{22}$/.test(id)) throw new StoreError('not_found', `Artifact ${id} not found`)
+    const email = user.email.toLowerCase()
+    const domain = email.split('@')[1] ?? ''
+    const row = await env.DB.prepare(
+        `SELECT a.*, EXISTS (SELECT 1 FROM artifact_invites i WHERE i.artifact_id = a.id AND i.pattern IN (?, ?)) AS on_invite_list
+         FROM artifacts a WHERE a.id = ?`
+    )
+        .bind(email, `@${domain}`, id)
+        .first<Artifact & { on_invite_list: number }>()
+    if (row) {
+        const { on_invite_list, ...artifact } = row
+        if (isOwner(artifact, user)) return { artifact, owner: true }
+        if (sharedWithViewer(artifact.visibility, !!on_invite_list)) return { artifact, owner: false }
+    }
+    throw new StoreError('not_found', `Artifact ${id} not found`)
 }
 
 export async function listArtifacts(

@@ -1,4 +1,5 @@
 import type { Format } from '../env'
+import { oneLine } from '../lib/shared'
 import { AGENT_TOKEN_TTL } from './content'
 
 /**
@@ -16,11 +17,6 @@ const FORMAT_LABEL: Record<Format, string> = {
     quiz: 'a quiz as JSON, including its answer key',
 }
 
-/** Titles are author-controlled: keep them to one plain line so they can't add instructions of their own. */
-function oneLine(text: string, max = 120): string {
-    const line = text.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().replaceAll('"', "'")
-    return line.length > max ? `${line.slice(0, max - 1)}…` : line
-}
 
 export function handoverPrompt(input: { title: string; format: Format; version: number; shareUrl: string; contentUrl: string; id: string }): string {
     const file = `artifact-${input.id}-v${input.version}.${input.format === 'markdown' ? 'md' : input.format === 'quiz' ? 'json' : 'html'}`
