@@ -163,7 +163,7 @@ export function buildServer(env: AppEnv, user: User, ctx: Pick<ExecutionContext,
                     .enum(['html', 'slides', 'markdown', 'quiz'])
                     .optional()
                     .describe(
-                        'How to render the content. Required with content; with edits it defaults to the latest version\'s format. "html": a page. "slides": a deck; send one HTML document whose <body> contains one <section> per slide, each designed for a fixed 1280×720 canvas (the viewer scales it, and adds a thumbnail rail, arrow-key navigation and a Present button). "markdown": prose. ' + QUIZ_DOCS
+                        'How to render the content. Required with content; with edits it defaults to the latest version\'s format. "html": a page. "slides": a deck; send one HTML document whose <body> contains one <section> per slide, each designed for a fixed 1280×720 canvas (the viewer scales it, and adds a thumbnail rail, arrow-key navigation and a Present button). "markdown": prose; wrap a wide table, image or code block in <div class="wide"> with blank lines around it to break it out of the text column. ' + QUIZ_DOCS
                     ),
                 brand: z
                     .boolean()
