@@ -79,10 +79,13 @@ test('preserves loopback and MCP_REDIRECT_HOSTS behaviour', () => {
 })
 
 test('includes exact redirect URIs in pageCsp form-action', () => {
-    const csp = pageCsp(uriEnv, 'https://artifacts.posthog.com')
-    const formAction = csp.split('; ').find((d) => d.startsWith('form-action '))
-    assert.ok(formAction, 'form-action directive present')
-    assert.ok(formAction.includes('https://antigravity.google/oauth-callback'), formAction)
-    assert.ok(formAction.includes(callback), formAction)
-    assert.ok(formAction.includes('https://claude.ai'), formAction)
+    const sources = pageCsp(uriEnv, 'https://artifacts.posthog.com')
+        .split('; ')
+        .find((directive) => directive.startsWith('form-action '))
+        ?.split(' ')
+        .slice(1)
+    assert.ok(sources, 'form-action directive present')
+    for (const source of ['https://antigravity.google/oauth-callback', callback, 'https://claude.ai']) {
+        assert.ok(sources.includes(source), `${source} missing from form-action`)
+    }
 })
