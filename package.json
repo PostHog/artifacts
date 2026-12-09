@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "posthog-js": "1.457.14",
     "typescript": "^7.0.2",
     "wrangler": "^4.156.0"
   },
