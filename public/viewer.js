@@ -22,6 +22,74 @@
         if (event.key === 'Escape') for (const pop of pops) pop.open = false
     })
 
+    // Signed-in home page: the list and the account menu are private. Hide the whole page before the browser keeps it for Back/Forward, and
+    // reload a restored copy so the server checks the session again (it may have been signed out or revoked).
+    const privatePage = document.querySelector('[data-private-page]')
+    if (privatePage) {
+        window.addEventListener('pagehide', () => {
+            document.body.hidden = true
+        })
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) location.reload()
+        })
+    }
+
+    // Home page: filter the artifacts already on the page. Nothing is sent to the server.
+    const searchBox = document.querySelector('[data-search-box]')
+    const search = document.querySelector('[data-search]')
+    const status = document.querySelector('[data-search-status]')
+    const rows = [...document.querySelectorAll('tr[data-search-text]')]
+    if (searchBox && search && status) {
+        searchBox.hidden = false
+        const capped = status.dataset.searchCapped === '1'
+        // Compare both sides the same loose way: accents dropped (NFKD, then marks removed), upper-then-lower case,
+        // German sharp s in either case (U+00DF, U+1E9E) as "ss", and Greek's two lowercase sigmas (word-final and medial) as one.
+        const fold = (text) =>
+            text
+                .normalize('NFKD')
+                .replace(/\p{M}/gu, '')
+                .toUpperCase()
+                .toLowerCase()
+                .replace(/\u00df/g, 'ss')
+                .replace(/\u03c2/g, '\u03c3')
+        const filter = () => {
+            const words = fold(search.value).split(/\s+/).filter(Boolean)
+            let shown = 0
+            for (const row of rows) {
+                const text = fold(row.dataset.searchText)
+                row.hidden = !words.every((word) => text.includes(word))
+                if (!row.hidden) shown++
+            }
+            if (!words.length) status.textContent = ''
+            else if (!shown) status.textContent = 'No artifacts in this list match.'
+            else status.textContent = `${shown} of ${rows.length} shown.`
+            if (words.length && capped) status.textContent += ' Only your 100 most recently updated artifacts here are searched.'
+        }
+        search.addEventListener('input', filter)
+        search.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape' || !search.value) return
+            search.value = ''
+            filter()
+        })
+        // Don't keep what was typed in a page the browser caches for Back (for example after signing out).
+        window.addEventListener('pagehide', () => {
+            search.value = ''
+            filter()
+        })
+        // The browser may still fill the box in on reload.
+        filter()
+
+        // "/" jumps to the filter, unless the user is already typing somewhere.
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+            const target = event.target
+            if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+            event.preventDefault()
+            search.focus()
+            search.select()
+        })
+    }
+
     const form = document.querySelector('[data-share-form]')
     const link = document.querySelector('[data-share-link]')
     const copy = document.querySelector('[data-copy]')

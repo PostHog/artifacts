@@ -591,7 +591,7 @@ export function homePage({
         view.kind === 'all'
             ? html`<h1>Your artifacts</h1>`
             : html`<div class="page-head">
-    <h1><a class="crumb" href="/">Your artifacts</a> <span class="crumb-sep">/</span> ${view.kind === 'unfiled' ? 'Unfiled' : (current?.name ?? view.name)}</h1>
+    <h1><a class="crumb" href="/">Your artifacts</a> <span class="crumb-sep">/</span> ${view.kind === 'unfiled' ? 'Unfiled' : (current?.name ?? 'Folder not found')}</h1>
     ${current ? folderActions(current) : ''}
   </div>`
     const empty =
@@ -599,12 +599,14 @@ export function homePage({
             ? html`Nothing here yet. In Claude Code, try <code>/share-artifact</code>.`
             : view.kind === 'unfiled'
               ? 'Every artifact is in a folder.'
-              : 'No artifacts are in this folder.'
+              : current
+                ? 'No artifacts are in this folder.'
+                : 'You have no folder by that name.'
 
     return layout({
         title: `${current?.name ?? 'Your artifacts'} · PostHog Artifacts`,
         body: html`${appBar({ user, next: '/', actions: html`<form method="post" action="/logout"><button class="ghost" type="submit">Sign out</button></form>` })}
-<main class="page">
+<main class="page" data-private-page>
   ${heading}
   ${view.kind === 'all' ? html`<p class="lede">Everything you've published. Ask Claude to publish or update one, or use <code>/share-artifact</code>.</p>` : ''}
   ${hasFolders
@@ -614,6 +616,12 @@ export function homePage({
     ${folders.folders.map((f) => folderChip(`/?folder=${encodeURIComponent(f.name)}`, f.name, f.count, f === current))}
   </nav>`
       : ''}
+  ${artifacts.length > 1
+      ? html`<div class="search" role="search" hidden data-search-box>
+    <input class="text" type="search" maxlength="200" placeholder="Filter this list" aria-label="Filter this list" autocomplete="off" spellcheck="false" data-search>
+  </div>
+  <p class="small muted search-summary" aria-live="polite" data-search-status data-search-capped="${artifacts.length >= 100 ? '1' : ''}"></p>`
+      : ''}
   <datalist id="folder-names">${folders.folders.map((f) => html`<option value="${f.name}"></option>`)}</datalist>
   <div class="card flush">
   ${artifacts.length
@@ -621,7 +629,7 @@ export function homePage({
     <thead><tr><th>Title</th>${showFolderColumn ? html`<th class="hide-sm">Folder</th>` : ''}<th class="hide-sm">Access</th><th class="num hide-sm">Version</th><th class="num">Updated</th><th class="move-cell"></th></tr></thead>
     <tbody>
     ${artifacts.map(
-        (a) => html`<tr>
+        (a) => html`<tr data-search-text="${[a.title, a.description, a.folder].filter(Boolean).join(' ')}">
       <td><a href="/a/${a.id}">${a.title}</a>${a.description ? html`<div class="small muted">${a.description}</div>` : ''}</td>
       ${showFolderColumn ? html`<td class="hide-sm">${a.folder ? html`<a class="folder-link" href="/?folder=${encodeURIComponent(a.folder)}">${a.folder}</a>` : ''}</td>` : ''}
       <td class="hide-sm">${visibilityPill(a.visibility)}</td>
