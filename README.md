@@ -67,7 +67,7 @@ The owner can turn comments on for an artifact (off by default, so nothing alrea
 - **Posting:** the viewer posts and deletes with `fetch` and replaces the thread in place, so the page and the artifact do not reload. ⌘ Enter (Ctrl+Enter elsewhere) posts. Without JavaScript, the forms post and reload the page as before.
 - **Limits:** plain text only, 2000 characters, 500 comments per artifact, 10 posts a minute per person. Each comment records which version was latest when it was written.
 - **On a passage:** select text in the artifact and a **Comment** button appears next to the selection. Pressing it opens the panel with the passage quoted above the box. Commented passages are highlighted in the artifact; clicking one jumps to its comment, and clicking a comment's quote scrolls the passage into view (and switches slide, in a deck). Works for HTML, Markdown and slides, on the latest version while comments are on. Passages are stored as the quoted text plus up to 64 characters either side, not a DOM position, so when the author publishes a new version a comment whose text has gone shows "Can't find this text in this version" instead of pointing at the wrong place. Highlighting uses the CSS Custom Highlight API, so a browser without it still gets the button, quotes and comments but no highlight.
-- **Notifications:** each saved comment sends `artifact commented` to project 2 (see [Usage analytics](#usage-analytics)). The app sends no messages itself: a PostHog destination on that event tells the owner, routed on `artifact_owner`, sending only when `notify_owner` is true and `is_owner` is false. The owner can turn Slack notifications off (or back on) per artifact in the Comments panel, or with `comment_notifications` on `update_artifact` (so asking an agent to "disable notifications" works). They are on by default.
+- **Notifications:** each saved comment sends `artifact commented` to project 2 (see [Usage analytics](#usage-analytics)). The app sends no messages itself: a PostHog destination on that event DMs the owner on Slack. The owner can turn Slack notifications off (or back on) per artifact in the Comments panel, or with `comment_notifications` on `update_artifact` (so asking an agent to "disable notifications" works). They are on by default. See [Comment notifications destination](#comment-notifications-destination).
 - **Not included:** replies and edits. Claude can read comments, with the quoted text as `on_text`, using `list_comments`.
 
 ### Folders
@@ -154,6 +154,7 @@ Nothing needs to be created by hand.
    - Node and pnpm versions come from `.node-version` and `packageManager`.
 2. **Set the runtime secrets** under Worker → Settings → Variables & Secrets. Until `SESSION_SECRET` is set, the Worker serves a "not configured yet" page.
    - `SESSION_SECRET`: `openssl rand -hex 32`
+   - `COMMENT_NOTIFY_SECRET` (optional): `openssl rand -hex 32`. Signs comment notifications. Use the same value in the Slack destination. Without it, no notifications are sent.
 3. **Domain.** `wrangler.jsonc` attaches `artifacts.posthog.com` as a Custom Domain on deploy. This needs the `posthog.com` zone in the same Cloudflare account. If it isn't, remove the `routes` entry, test on the `*.workers.dev` URL by setting `PUBLIC_URL` to it, then add the domain once DNS is ready.
 4. Push to `main`. Every push after that deploys automatically.
 
@@ -180,10 +181,29 @@ Server-side events go to [project 2](https://us.posthog.com/project/2) via `post
 | `artifact viewed` | viewer page loads, once access is granted | `artifact_id`, `artifact_owner`, `author_name`, `artifact_title`, `is_owner`, `version`, `access`, `viewer_type` |
 | `artifact sent to agent` | an agent downloads a handover link | `artifact_id`, `version`, `format`, `access`, `target` (`claude_code`, `codex`, `copy`) |
 | `$mcp_tool_call` | every MCP tool call, via [MCP Analytics](https://posthog.com/docs/mcp-analytics/installation/typescript) (`@posthog/mcp`) | `$mcp_tool_name`, `$mcp_is_error`, `$mcp_duration_ms`, `$mcp_intent` |
-| `artifact commented` | a comment is saved | `artifact_id`, `artifact_owner`, `author_name`, `artifact_title`, `commenter_name` (staff only), `is_owner`, `notify_owner`, `is_passage`, `version`, `visibility` |
+| `artifact commented` | a comment is saved | `artifact_id`, `artifact_owner`, `author_name`, `artifact_title`, `commenter_name` (staff only), `is_owner`, `notify_owner`, `is_passage`, `version`, `visibility`, and `notify_payload` + `notify_sig` when the owner should be told |
 | `artifacts mcp client connected` | MCP OAuth completes | `client_id`, `is_consent_remembered` |
 | `artifacts user signed in` | web sign-in | |
 
 Every event has `app = posthog-artifacts`, and every product event has `is_signed_in` and `viewer_type` (`staff`, `guest` or `anonymous`). Staff are keyed by their own PostHog `distinct_id` (looked up from `/api/users/@me/` at sign-in), so events attach to their existing person in project 2; sessions and MCP connections from before that lookup fall back to the email. Staff let into an invited artifact through its sign-in gate count as staff too: the ID is looked up there as well when they sign in through US Cloud. Events never create or update persons. Invited guests are customers, so their emails are never sent: they're keyed by a keyed hash of their verified email (`guest_…`). Signed-out viewers of public links are keyed by a random ID in a one-year `aid` cookie, so unique viewers can be counted. Events from browser and MCP requests carry the visitor's IP from `CF-Connecting-IP` as `$ip`, so PostHog resolves their location, not the Worker's. Content, titles, descriptions and notes are never sent: MCP Analytics events drop `$mcp_parameters`, `$mcp_response` and `$mcp_error_message` before sending.
+
+### Comment notifications destination
+
+Anyone can send `artifact commented` with any properties, because project tokens are public. So the destination must never act on `artifact_owner`, `notify_owner` or `is_owner`. It sends only what the Worker signed. The Worker adds `notify_payload` and `notify_sig` only when the commenter isn't the owner, the owner's switch is on, and `COMMENT_NOTIFY_SECRET` is set (`src/lib/notify.ts`). `notify_payload` is a JSON string `{"v":1,"to":"<owner email>","text":"<Slack mrkdwn>","ts":<unix seconds>}`. `text` is escaped, and its only link goes to the artifact. `notify_sig` is the hex HMAC-SHA256 of that string. Start the destination with this check, with `notify_secret` as a secret input that holds the same value as `COMMENT_NOTIFY_SECRET`:
+
+```hog
+let payload := event.properties.notify_payload
+if (not payload or sha256HmacChainHex([inputs.notify_secret, payload]) != event.properties.notify_sig) {
+    return
+}
+let n := jsonParse(payload)
+let age := toUnixTimestamp(now()) - n.ts
+if (n.v != 1 or age > 900 or age < -60 or not (n.to like '%@posthog.com')) {
+    return
+}
+// Send n.text, as is, in a Slack DM to the user whose email is n.to.
+```
+
+The 15-minute window limits replays of a real event. Within it, someone who can read project 2 could resend the same message to the same owner.
 
 MCP tools have an extra `context` argument that agents fill with why they called the tool. It becomes `$mcp_intent` and is stripped before the tool runs. The server is stateless, so `$session_id` is a hash of the client's access token. When querying, leave "Filter out internal and test users" off: it drops `@posthog.com` users.

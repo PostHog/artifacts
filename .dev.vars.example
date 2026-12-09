@@ -2,3 +2,5 @@
 PUBLIC_URL=http://localhost:8787
 DEV_LOGIN=true
 SESSION_SECRET=change-me-to-at-least-32-random-characters
+# Optional: signs comment notifications (src/lib/notify.ts). Unset locally, so nothing is signed.
+# COMMENT_NOTIFY_SECRET=change-me
