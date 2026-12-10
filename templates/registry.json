@@ -1,0 +1,18 @@
+{
+  "templates": [
+    {
+      "name": "fde-one-pager",
+      "title": "What PostHog's Forward Deployed Engineers can do for you",
+      "description": "A customer-facing one-pager about the FDE offer, tailored to one customer's goals and stack. For CSMs, TAMs and AEs to share with a customer.",
+      "format": "html",
+      "brand": true,
+      "audience": "customer",
+      "tags": ["fde", "customer", "one-pager", "services"],
+      "owner": "fde",
+      "files": {
+        "content": "fde-one-pager/content.html",
+        "instructions": "fde-one-pager/instructions.md"
+      }
+    }
+  ]
+}
