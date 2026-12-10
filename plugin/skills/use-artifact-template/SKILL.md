@@ -1,6 +1,6 @@
 ---
 name: use-artifact-template
-description: Start an artifact from a shared template in the PostHog artifact template registry (github.com/PostHog/artifacts-templates), filled with this user's own context (a customer, a project, their notes or vault). Use when the user says "use a template", "start from the template", "/use-artifact-template", "what artifact templates are there", or names a template (such as the FDE one-pager). The share-artifact skill also uses it for one quick check before it builds a new artifact from scratch.
+description: Start an artifact from a shared template in the PostHog artifact template registry (github.com/PostHog/artifacts-templates), filled with this user's own context (a customer, a project, their notes or vault). Use when the user says "use a template", "start from the template", "/use-artifact-template", "what artifact templates are there", or names a template. The share-artifact skill also uses it for one quick check before it builds a new artifact from scratch.
 ---
 
 # Use an artifact template
@@ -27,7 +27,7 @@ If neither the registry nor a cache can be read, say so in one line (most often 
 
 Match the request against each entry's `title`, `description`, `tags`, `format` and `audience`.
 
-- **Called from share-artifact (a quick check):** offer a template only if one clearly fits. Offer it in one line, for example "There's a shared template for this, *What PostHog's FDEs can do for you*. Use it, or build from scratch?" If nothing clearly fits, say nothing and go back to share-artifact.
+- **Called from share-artifact (a quick check):** offer a template only if one clearly fits. Offer it in one line, for example "There's a shared template for this, *Customer one-pager*. Use it, or build from scratch?" If nothing clearly fits, say nothing and go back to share-artifact.
 - **The user asked for templates:** list the matches (title, one-line description, `personal` where it applies) and let them choose.
 - Skip the check entirely when the user already described the layout or content they want, when they said not to use a template, or when they are updating an existing artifact.
 
@@ -42,7 +42,7 @@ Read the two files named in `files` (paths are relative to the repo root, or to 
 
 ## 4. Publish
 
-Publish with the share-artifact skill (steps 3 to 5: scrub, create, report back), using the template's `format`, and `brand: true` when the registry entry has `brand: true`. Give the artifact a title specific to this use, for example "What PostHog's FDEs can do for Acme", not the template's title.
+Publish with the share-artifact skill (steps 3 to 5: scrub, create, report back), using the template's `format`, and `brand: true` when the registry entry has `brand: true`. Give the artifact a title specific to this use, for example "Customer one-pager: Acme", not the template's title.
 
 In your reply, name the template you started from, so the user knows where the structure came from.
 

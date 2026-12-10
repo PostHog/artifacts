@@ -119,7 +119,7 @@ Each fills in a prompt without sending it. The prompt names the artifact and its
 - to scrub secrets and PII first
 - to update the existing artifact rather than create duplicates
 
-It also ships the `/use-artifact-template` skill, which starts an artifact from a template in [PostHog/artifacts-templates](https://github.com/PostHog/artifacts-templates) and fills it from the user's own context (for example the FDE one-pager for a given customer). That repo is the registry: the skill reads it from `main` with the user's own GitHub access, so adding a template is a PR there. Templates are optional: share-artifact offers one only when it clearly fits, and the user can always build from scratch.
+It also ships the `/use-artifact-template` skill, which starts an artifact from a template in [PostHog/artifacts-templates](https://github.com/PostHog/artifacts-templates) and fills it from the user's own context (for example a customer one-pager tailored to one account). That repo is the registry: the skill reads it from `main` with the user's own GitHub access, so adding a template is a PR there. Templates are optional: share-artifact offers one only when it clearly fits, and the user can always build from scratch.
 
 ```
 /plugin marketplace add PostHog/artifacts
