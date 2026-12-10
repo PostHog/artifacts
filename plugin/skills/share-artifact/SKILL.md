@@ -21,6 +21,8 @@ then `/mcp` to sign in with their PostHog account, and stop.
 - Otherwise, publish the main deliverable of this session, not the conversation itself. A session that produced an analysis becomes the analysis. A session that changed code becomes a short write-up: what changed, why, and how to verify it.
 - If two or more things could fit, ask the user which one in one short question.
 
+**Templates (optional).** When you are about to write a **new** artifact from scratch, for example a customer one-pager or another piece people make often, you may check the shared template registry once with the `use-artifact-template` skill. Offer a template only if one clearly fits, in one line, and wait for the user's answer before you use it. Build from scratch if the user declines or nothing fits. Skip the check for updates, when the session already produced the content, and when the user described what they want or said no to templates.
+
 ## 2. Pick a format
 
 - **markdown** is for prose: write-ups, notes, plans, summaries. The site renders it with PostHog typography. To let a wide table, image or code block use the full page width, wrap it in `<div class="wide">` with a blank line after the opening tag and before `</div>` (top-level only, not inside a list).

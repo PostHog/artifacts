@@ -5,7 +5,7 @@
     {
       "name": "posthog-artifacts",
       "source": "./plugin",
-      "description": "Publish Claude output to artifacts.posthog.com: the MCP server plus the /share-artifact skill."
+      "description": "Publish Claude output to artifacts.posthog.com: the MCP server plus the /share-artifact and /use-artifact-template skills."
     }
   ]
 }
