@@ -9,15 +9,14 @@ Templates are optional starting points, not rules. The user can always decline o
 
 ## 1. Read the registry
 
-The shared registry is the `PostHog/artifacts-templates` repo on GitHub, read from `main`. It is internal to the PostHog organization, so fetch it with the user's own GitHub access. Keep a shallow clone in a local cache and refresh it on each use:
+The shared registry is the `PostHog/artifacts-templates` repo on GitHub, read from `main`. It is internal to the PostHog organization, so fetch it with the user's own GitHub access. Keep a shallow clone in a local cache, `$HOME/.cache/posthog-artifact-templates`, and refresh it on each use. Run one plain command at a time (no `~`, `if` or `&&`), so the user isn't asked to approve a compound command:
 
-```sh
-dir=~/.cache/posthog-artifact-templates
-if [ -d "$dir/.git" ]; then git -C "$dir" pull -q --ff-only; else git clone -q --depth 1 https://github.com/PostHog/artifacts-templates.git "$dir"; fi
-cat "$dir/registry.json"
-```
+- If the cache already exists (check by reading `$HOME/.cache/posthog-artifact-templates/registry.json` with your file-reading tool, not with `ls`): `git -C "$HOME/.cache/posthog-artifact-templates" pull -q --ff-only`
+- Otherwise: `git clone -q --depth 1 https://github.com/PostHog/artifacts-templates.git "$HOME/.cache/posthog-artifact-templates"`
 
-If git can't reach it but the `gh` CLI is signed in, read files with `gh api repos/PostHog/artifacts-templates/contents/<path> -H "Accept: application/vnd.github.raw"` instead. If a pull fails but an older cache exists, use the cache and say it may be out of date.
+Then read `registry.json` and the template files from the cache with your file-reading tool.
+
+If git fails (often "Repository not found", which means git is signed in to a GitHub account without access) and the `gh` CLI is signed in, read each file with `gh api repos/PostHog/artifacts-templates/contents/<path> -H "Accept: application/vnd.github.raw"` instead. If a pull fails but an older cache exists, use the cache and say it may be out of date.
 
 Also read personal templates, if the user has any: `~/.claude/artifact-templates/registry.json`, with the same layout and with `files` paths relative to that folder. If a personal template has the same `name` as a shared one, the personal one wins.
 
@@ -27,8 +26,9 @@ If neither the registry nor a cache can be read, say so in one line (most often 
 
 Match the request against each entry's `title`, `description`, `tags`, `format` and `audience`.
 
-- **Called from share-artifact (a quick check):** offer a template only if one clearly fits. Offer it in one line, for example "There's a shared template for this, *Customer one-pager*. Use it, or build from scratch?" If nothing clearly fits, say nothing and go back to share-artifact.
-- **The user asked for templates:** list the matches (title, one-line description, `personal` where it applies) and let them choose.
+- **The user named a template or asked to use one** ("use the one-pager template", `/use-artifact-template <name>`): use it.
+- **The user asked what templates there are,** or asked for a template without naming one: list the matches (title, one-line description, `personal` where it applies) and let them choose.
+- **Anything else, including a request that only matches a template's topic:** offer the template, don't use it yet. Offer it in one line, for example "There's a shared template for this, *Customer one-pager*. Use it, or build from scratch?", then **stop and wait for the user's answer**. Fetch and fill it only after a yes. However well the template fits, the user decides. If nothing clearly fits, say nothing and go back to share-artifact.
 - Skip the check entirely when the user already described the layout or content they want, when they said not to use a template, or when they are updating an existing artifact.
 
 ## 3. Fill it
